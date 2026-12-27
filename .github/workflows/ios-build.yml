@@ -45,6 +45,28 @@ jobs:
           fi
           npx cap sync ios
 
+      - name: Generate 1024x1024 iOS App Icon (no alpha)
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import glob, os
+          logo = Image.open('public/assets/site_logo.png').convert('RGBA')
+          size = 1024
+          canvas = Image.new('RGBA', (size, size), (20, 30, 16, 255))
+          draw = ImageDraw.Draw(canvas)
+          draw.rounded_rectangle([32, 32, size - 32, size - 32], radius=160, outline=(120, 175, 0, 220), width=16)
+          tw = int(size * 0.80)
+          th = int(logo.height * (tw / logo.width))
+          resized = logo.resize((tw, th), Image.Resampling.LANCZOS)
+          canvas.alpha_composite(resized, ((size - tw) // 2, (size - th) // 2))
+          rgb = canvas.convert('RGB')
+          icon_dir = 'ios/App/App/Assets.xcassets/AppIcon.appiconset'
+          for png in glob.glob(os.path.join(icon_dir, '*.png')):
+              rgb.save(png, 'PNG')
+              print('Replaced', png)
+          PY
+
       - name: Install CocoaPods dependencies
         run: |
           cd ios/App
@@ -80,8 +102,12 @@ jobs:
             -workspace ios/App/App.xcworkspace \
             -scheme App \
             -configuration Release \
+            -destination 'generic/platform=iOS' \
             -archivePath ios/build/App.xcarchive \
+            CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" \
+            MARKETING_VERSION="2.0.0" \
             -allowProvisioningUpdates \
             -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8 \
             -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
@@ -93,6 +119,7 @@ jobs:
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>${APPLE_TEAM_ID}</string>
           </dict></plist>
           EOF
