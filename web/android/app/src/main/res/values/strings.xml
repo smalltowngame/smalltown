@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Small Town</string>
+    <string name="title_activity_main">Small Town</string>
+    <string name="package_name">town.sml.app</string>
+    <string name="custom_url_scheme">town.sml.app</string>
+</resources>

@@ -49,3 +49,16 @@ record/
 
 prueba.html
 /commons_remove/nbproject/private/
+
+# Modern stack build artifacts, caches, and secrets
+node_modules/
+dist/
+.wrangler/
+cloudflare/dist/
+server/dist/
+web/.ota-build/
+*.jks
+*.keystore
+key.properties
+local.properties
+*.p8

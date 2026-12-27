@@ -1,0 +1,8 @@
+name = "smltown"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "smalltown-db"
+database_id = "978d34ee-d8ae-4afd-b1cf-ea525dcc5b5a"

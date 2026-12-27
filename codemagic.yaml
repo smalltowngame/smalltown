@@ -1,0 +1,45 @@
+workflows:
+  smalltown-ios:
+    name: Small Town iOS (Capacitor)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    working_directory: web
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      vars:
+        BUNDLE_ID: "town.sml.app"
+        VITE_API_BASE_URL: "https://smltown.pages.dev"
+      # Configure in Codemagic UI -> Integrations / Environment variables:
+      # - App Store Connect integration named "app_store_connect"
+      #   (reuses your existing AuthKey_*.p8, Key ID, and Issuer ID)
+    scripts:
+      - name: Install dependencies
+        script: npm ci
+      - name: Build web bundle for iOS
+        script: |
+          npm run typecheck
+          npx vite build
+      - name: Add and sync Capacitor iOS
+        script: |
+          if [ ! -d "ios" ]; then
+            npm install --no-save @capacitor/ios@^7.0.0
+            npx cap add ios
+          fi
+          npx cap sync ios
+      - name: Install CocoaPods
+        script: |
+          cd ios/App && pod install
+      - name: Build IPA (automatic signing via App Store Connect)
+        script: |
+          xcode-project build-ipa \
+            --workspace ios/App/App.xcworkspace \
+            --scheme App
+    artifacts:
+      - web/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
