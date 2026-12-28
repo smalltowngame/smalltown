@@ -145,9 +145,15 @@ export async function getGamesInfo(
 
   const params: unknown[] = [userId, userId, userId];
   let sql = `SELECT id, name, status, public, dayTime, openVoting, endTurn, lastConnection,
+      UNIX_TIMESTAMP(lastConnection) AS lastConnectionTs,
+      createdAt,
+      UNIX_TIMESTAMP(createdAt) AS createdAtTs,
       CASE WHEN password IS NOT NULL THEN 1 END AS password,
       (SELECT name FROM smltown_players WHERE id = (SELECT userId FROM smltown_plays WHERE gameId = smltown_games.id AND admin = 1 LIMIT 1) LIMIT 1) AS admin,
       (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id) AS players,
+      (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND admin = -2) AS bots,
+      (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND admin = -1) AS spectators,
+      (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND status > 0 AND admin != -1) AS alivePlayers,
       (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ?) AS playing,
       (SELECT message FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ? LIMIT 1) AS message,
       (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ? AND admin = 1) AS own
@@ -174,10 +180,10 @@ export async function getGamesInfo(
 
   if (name) {
     params.push(name);
-    sql += " UNION SELECT '', name, '', '', '', '', '', '', '', '', '', '', '', '' FROM smltown_games WHERE name = ?";
+    sql += " UNION SELECT '', name, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '' FROM smltown_games WHERE name = ?";
   }
 
-  sql += ` ORDER BY playing DESC, message DESC, status LIMIT ${start}, 15`;
+  sql += ` ORDER BY playing DESC, message DESC, status, lastConnection DESC LIMIT ${start}, 15`;
 
   const games = await query<RowDataPacket>(sql, params);
 
@@ -216,14 +222,14 @@ export async function createGame(
       return Number(res[0].idGame);
     }
     const ins = await exec(
-      'INSERT IGNORE INTO smltown_games (name, cards) VALUES (?, ?)',
+      'INSERT IGNORE INTO smltown_games (name, cards, createdAt) VALUES (?, ?, NOW())',
       [name, JSON.stringify(defaultCards)]
     );
     return ins.insertId;
   }
 
   await exec(
-    'INSERT INTO smltown_games (id, name, cards, ISO) VALUES (?, ?, ?, ?)',
+    'INSERT INTO smltown_games (id, name, cards, ISO, createdAt) VALUES (?, ?, ?, ?, NOW())',
     [forcedId, name, JSON.stringify(defaultCards), ISO]
   );
   return forcedId;

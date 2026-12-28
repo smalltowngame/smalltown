@@ -1,167 +1,508 @@
-#smltown_html{
+#smltown_html {
     position: relative;
     overflow: hidden;
 }
-.smltown_delete{
+
+#smltown > #smltown_html {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+
+.smltown_visuallyHidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+.smltown_delete {
     font-size: 12px;
     color: red;
 }
 
-#smltown_connectionCheck{
-    display:none; 
-    color:rgb(100,100,100); 
+#smltown_connectionCheck {
+    display: none;
+    color: rgb(100, 100, 100);
     font-size: 12px;
     margin: 10px;
 }
 
-#smltown_content p{
-    margin: 15px;
-    position:absolute;
+/* ==================== LOBBY SHELL ==================== */
+
+#smltown_html #smltown_body.smltown_lobby,
+#smltown_html.smltown_static #smltown_body.smltown_lobby {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
     top: 0;
-}
-
-#smltown_title{
-    margin-top: 34px;
-}
-#smltown_title:after:empty{
-    content: "Running Games: (not connected)";
-}
-
-#smltown_reload{
-    position: absolute;
-    bottom: 0;
-    border: none;
-    box-shadow: inset 1px 1px black, inset -1px -1px black;
-}
-a{
-    color: blue;
-    text-decoration: underline;
-}
-a:hover{
-    color: purple;
-}
-
-#smltown_gamesWrapper{
-    position: absolute;
-    top: 60px;
-    top: 92px;
-    bottom: 50px;
-    left: 0;
     right: 0;
-    overflow-x: hidden;
-}
-
-#smltown_games .smltown_button{
-    font-weight: bold;
-}
-#smltown_games{
-    min-height: 100%;
-    height: auto !important; /* This line and the next line are not necessary unless you need IE6 support */
+    bottom: 0;
+    left: 0;
+    width: 100%;
     height: 100%;
-    margin: 0 auto -85px; /* the bottom margin is the negative value of the footer's height */
+    box-sizing: border-box;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-#smltown_games > div{
+#smltown_lobbyHeader {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 10px 18px;
+    background: linear-gradient(180deg, rgb(28, 40, 22), rgb(20, 30, 16));
+    border-bottom: 2px solid rgb(120, 175, 0);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    z-index: 5;
+}
+
+.smltown_brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.smltown_brand h1,
+.smltown_logoHeading {
+    margin: 0;
+    line-height: 0;
+}
+
+.smltown_logoImg {
+    display: block;
+    height: 36px;
+    width: auto;
+    max-width: 100%;
+}
+
+.smltown_tagline {
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(232, 242, 220, 0.78);
+}
+
+.smltown_lobbyMeta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.smltown_badge[hidden] {
+    display: none !important;
+}
+
+.smltown_badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.85);
+    color: rgb(40, 60, 10);
+    border: 1px solid rgba(40, 70, 0, 0.25);
+}
+
+.smltown_badge::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgb(150, 150, 150);
+}
+
+.smltown_badge.is-ws::before {
+    background: rgb(22, 163, 74);
+}
+
+.smltown_badge.is-ajax {
+    cursor: pointer;
+}
+
+.smltown_badge.is-ajax::before {
+    background: rgb(217, 119, 6);
+}
+
+.smltown_stats {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: rgba(232, 242, 220, 0.85);
+}
+
+.smltown_langSwitch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 2px;
+    opacity: 0.72;
+    transition: opacity 140ms ease;
+}
+
+.smltown_langSwitch:hover,
+.smltown_langSwitch:focus-within {
+    opacity: 1;
+}
+
+.smltown_langBtn {
     position: relative;
-    padding: 4px 7px;
-    /*max-width: 550px;*/
-    /*text-shadow: 1px 1px 1px white;*/
+    min-width: 0;
+    min-height: 24px;
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+    color: rgba(232, 242, 220, 0.48);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 140ms ease;
 }
 
-#smltown_createGame{
-    margin: 7px;
-    /*font-weight: bold;*/
+.smltown_langBtn + .smltown_langBtn {
+    margin-left: 6px;
 }
 
-#smltown_nameGame{
-    width:100%;
+.smltown_langBtn + .smltown_langBtn::before {
+    content: "/";
+    position: absolute;
+    left: -6px;
+    color: rgba(232, 242, 220, 0.28);
+    pointer-events: none;
+}
+
+.smltown_langBtn:hover {
+    color: rgba(232, 242, 220, 0.9);
+}
+
+.smltown_langBtn.is-active {
+    color: rgba(232, 242, 220, 0.92);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-color: rgba(180, 225, 60, 0.65);
+    text-underline-offset: 3px;
+}
+
+.smltown_langBtn:focus-visible {
+    outline: 2px solid rgb(180, 225, 60);
+    outline-offset: 2px;
+    border-radius: 3px;
+}
+
+.smltown_primaryBtn:focus-visible,
+#smltown_newGame:focus-visible,
+#smltown_reload:focus-visible,
+#smltown_gameNameInput:focus-visible {
+    outline: 3px solid rgb(20, 83, 45);
+    outline-offset: 2px;
+}
+
+/* ==================== MAIN CONTENT ==================== */
+
+.smltown_lobby #smltown_content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 16px 16px 0;
+    box-sizing: border-box;
+}
+
+.smltown_lobby #smltown_title {
+    margin: 0;
+    flex-shrink: 0;
+}
+
+#smltown_createGame {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 0 14px;
+}
+
+.smltown_searchRow {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+#smltown_nameGame {
+    flex: 1;
+    min-width: 0;
     padding: 0;
-    border: grey solid 1px;
-}
-#smltown_nameGame input{
-    border-width: 0 !important;
-    line-height: 35px;
-}
-#smltown_newGame > div{
-    line-height: normal;
-    max-height: 50px;
-    font-size: 14px;
-    overflow:hidden;
-    padding: 0 10px;
-}
-#smltown_newGame.smltown_disable{
-    color: rgb(150,150,150);
-    background-color: rgb(240,240,240);
-}
-#smltown_newGame:hover{
-    background-color: rgb(220,220,220) !important;
+    border: 1px solid rgb(130, 145, 115);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
 }
 
-.smltown_game{
+#smltown_nameGame input#smltown_gameNameInput {
+    position: static;
+    top: auto;
+    transform: none;
+    width: 100%;
+    height: 46px;
+    padding: 0 14px;
+    border: 0 !important;
+    background: transparent;
+    font-size: 16px;
+    color: rgb(30, 35, 25);
+    box-sizing: border-box;
+}
+
+#smltown_newGame {
+    flex-shrink: 0;
+    width: auto;
+    min-width: 132px;
+    height: 48px;
+    padding: 0 18px;
+    border-radius: 10px;
+    border: 1px solid rgb(65, 105, 0);
+    background: rgb(115, 168, 0);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(60, 100, 0, 0.22);
+    transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+#smltown_newGame:hover:not(.smltown_disable) {
+    background: rgb(95, 145, 0) !important;
+}
+
+#smltown_newGame.smltown_disable {
+    color: rgb(110, 118, 105);
+    background-color: rgb(232, 236, 228);
+    border-color: rgb(185, 192, 178);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.smltown_nameHint {
+    margin: 0 4px;
+    font-size: 13px;
+    color: rgb(55, 65, 50);
+    min-height: 18px;
+}
+
+.smltown_nameHint.is-ok {
+    color: rgb(22, 101, 52);
+    font-weight: 600;
+}
+
+.smltown_nameHint.is-warn {
+    color: rgb(154, 52, 18);
+    font-weight: 600;
+}
+
+/* ==================== SCROLLABLE LIST & EMPTY STATE ==================== */
+
+.smltown_lobby #smltown_gamesWrapper {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 16px;
+}
+
+.smltown_lobby #smltown_games {
+    min-height: 0;
+    height: auto !important;
+    margin: 0;
+}
+
+#smltown_games > div {
+    position: relative;
+    padding: 4px 0;
+}
+
+.smltown_onboarding {
+    background: rgba(255, 255, 255, 0.93);
+    border: 1px solid rgba(110, 130, 95, 0.35);
+    border-radius: 16px;
+    padding: 20px;
+    margin: 4px 0 12px;
+    box-shadow: 0 8px 24px rgba(20, 35, 10, 0.1);
+}
+
+.smltown_onboardingTop {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(120, 135, 110, 0.25);
+}
+
+.smltown_onboardingTop h2 {
+    margin: 0 0 4px;
+    font-size: 20px;
+    color: rgb(28, 44, 10);
+}
+
+.smltown_emptyIntro {
+    margin: 0;
+    font-size: 14px;
+    color: rgb(65, 75, 58);
+    max-width: 560px;
+    line-height: 1.45;
+}
+
+.smltown_primaryBtn {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 10px;
+    border: 1px solid rgb(55, 95, 0);
+    background: rgb(95, 150, 0);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(60, 100, 0, 0.22);
+    white-space: nowrap;
+}
+
+.smltown_primaryBtn:hover {
+    background: rgb(78, 126, 0);
+}
+
+.smltown_onboardingGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.smltown_infoPanel {
+    background: rgb(246, 249, 242);
+    border: 1px solid rgba(120, 140, 105, 0.25);
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.smltown_infoPanel h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: rgb(56, 86, 14);
+}
+
+.smltown_steps,
+.smltown_roles {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: rgb(42, 50, 36);
+}
+
+.smltown_roles {
+    list-style: disc;
+}
+
+.smltown_steps li + li,
+.smltown_roles li + li {
+    margin-top: 4px;
+}
+
+.smltown_searchEmpty {
+    text-align: center;
+    padding: 20px 16px;
+    margin: 8px 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px dashed rgba(110, 130, 95, 0.5);
+    font-size: 14px;
+    color: rgb(50, 62, 42);
+}
+
+/* ==================== GAME ROWS ==================== */
+
+.smltown_game {
     position: relative;
 }
-.smltown_game .smltown_content{
+
+.smltown_game .smltown_content {
     height: 66px;
-    background-color: rgb(200,200,200);
-    border: 5px solid rgb(150,150,150);
-    border-radius: 20px;
-    font-size: 80%;
+    background-color: rgb(238, 242, 234);
+    border: 3px solid rgb(135, 152, 120);
+    border-radius: 14px;
+    font-size: 85%;
     font-weight: bold;
     z-index: 1;
     cursor: pointer;
-    box-shadow: inset -1px -1px 0 rgb(230,230,230);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
-.smltown_fixedGame{
-    /*display: block !important;*/
-}
-.smltown_fixedGame .smltown_content{
+.smltown_fixedGame .smltown_content {
     opacity: 1 !important;
-    -webkit-transform: translateX(0px) !important;
-    -moz-transform: translateX(0px) !important;
     transform: translateX(0px) !important;
 }
 
-.smltown_game .smltown_content:hover{
-    -webkit-box-shadow: inset 2px 2px 0 rgb(50,50,50);
-    -moz-box-shadow: inset 2px 2px 0 rgb(50,50,50);
-    box-shadow: inset 2px 2px 0 rgb(50,50,50);
-}
-.smltown_game .smltown_content:active{
-    -webkit-box-shadow: -1px -1px 0 white;
-    -moz-box-shadow: -1px -1px 0 white;
-    box-shadow: -1px -1px 0 white;
+.smltown_game .smltown_content:hover {
+    border-color: rgb(95, 145, 0);
+    background-color: rgb(246, 250, 242);
 }
 
-.smltown_game .smltown_name{
+.smltown_game .smltown_name {
     position: absolute;
     left: 0;
     top: 0;
     font-size: 16px;
-    display: inline-block;     
+    display: inline-block;
+    color: rgb(28, 42, 14);
 }
-.smltown_game .smltown_playersCount{
+
+.smltown_game .smltown_playersCount {
     position: absolute;
     bottom: 0;
     left: 0;
 }
-.smltown_game .smltown_admin{
+
+.smltown_game .smltown_admin {
     position: absolute;
     top: 0;
     right: 0;
 }
-.smltown_game .smltown_content *{
+
+.smltown_game .smltown_content * {
     white-space: nowrap;
 }
-.smltown_game .smltown_content > *{
+
+.smltown_game .smltown_content > * {
     margin: 8px 15px;
 }
 
-.smltown_backGame{
+.smltown_backGame {
     position: absolute;
     top: 0;
     z-index: -1;
-    line-height: 76px;
+    line-height: 72px;
     color: grey;
     left: 25px;
     white-space: nowrap;
@@ -169,93 +510,133 @@ a:hover{
     overflow: hidden;
 }
 
-.smltown_removeGame{
-    -webkit-transition: 500ms;
-    -moz-transition: 500ms;
+.smltown_removeGame {
     transition: 500ms;
     opacity: 0 !important;
-
-    -webkit-transform: translateX(120%) !important;
-    -moz-transform: translateX(120%) !important;
     transform: translateX(120%) !important;
 }
 
-.smltown_playing .smltown_content{
-    background-color: rgb(190,230,99);
-    border: 5px solid rgb(115,185,0);
-}
-.smltown_playingMessage .smltown_content{
-    background-color: rgb(200,255,70);
-    border: 5px solid rgb(125,200,0);
-}
-.smltown_playingStarted .smltown_content{
-    background-color: rgb(198,170,170);
-    border: 5px solid rgb(150,99,99);
+.smltown_playing .smltown_content {
+    background-color: rgb(210, 238, 130);
+    border-color: rgb(115, 175, 0);
 }
 
-.smltown_gameInfo{
+.smltown_playingMessage .smltown_content {
+    background-color: rgb(220, 255, 110);
+    border-color: rgb(115, 190, 0);
+}
+
+.smltown_playingStarted .smltown_content {
+    background-color: rgb(230, 205, 205);
+    border-color: rgb(155, 100, 100);
+}
+
+.smltown_gameInfo {
     position: absolute;
     bottom: 0;
     right: 0;
     width: 60%;
     overflow: hidden;
-    text-align: right;    
+    text-align: right;
 }
-.smltown_gameInfo small{
+
+.smltown_gameInfo small {
     float: right;
 }
 
-.smltown_game .symbols{
+.smltown_game .symbols {
     position: absolute;
     bottom: 10px;
     right: 15px;
 }
-.smltown_game small{
-    color: rgb(125,125,125);
+
+.smltown_game small {
+    color: rgb(95, 102, 90);
     font-weight: normal;
 }
 
-.smltown_game.smltown_local .smltown_content{
-    background-color: rgb(185,190,255) !important;
-    border: 5px solid rgb(0,0,255);    
+.smltown_game.smltown_local .smltown_content {
+    background-color: rgb(205, 212, 255) !important;
+    border-color: rgb(50, 75, 200);
 }
 
-#smltown_loadingGames{
-    margin-top: inherit !important;
+/* ==================== FOOTER ==================== */
+
+#smltown_lobbyFooter {
+    flex-shrink: 0;
+    margin-top: auto;
+    border-top: 1px solid rgba(0, 0, 0, 0.16);
+    background: #fff;
+}
+
+#smltown_reload {
+    display: block;
+    position: static;
+    width: 100%;
+    height: 48px;
+    border: 0;
+    box-shadow: none;
+    background: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    color: rgb(42, 60, 18);
+    cursor: pointer;
+}
+
+#smltown_reload:hover {
+    background: rgb(242, 246, 236);
+}
+
+#smltown_loadingGames {
     text-align: center;
     color: grey;
+    font-size: 13px;
 }
 
-
-#smltown_games::after{
-    content: "";
-    display: block;
-    height: 85px;
-    width: 100%;
-    position: relative;
-}
-#smltown_footer{
-    height: 85px;
-    padding: 0 10px;
+#smltown_footer {
+    min-height: 24px;
+    padding: 4px 0 8px;
 }
 
-#smltown_forumLink{
-    display: block;
-    position: relative;
-    background-size: 100%;
-    background-repeat: no-repeat;
-    width: 60px;
-    height: 60px;
-    float:right;
-    cursor: pointer;
-    font-family: sans-serif;
-    text-align: center;
-    font-size: 10px;
-    font-weight: bold;
-}
-#smltown_forumLink p{
-    position: absolute;
-    bottom: 0;
+.smltown_version {
+    float: left;
     margin: 0;
-    width: 100%;
+}
+
+a {
+    color: blue;
+    text-decoration: underline;
+}
+
+a:hover {
+    color: purple;
+}
+
+@media (max-width: 560px) {
+    .smltown_logoImg {
+        height: 30px;
+    }
+
+    .smltown_searchRow {
+        flex-direction: column;
+    }
+
+    #smltown_newGame {
+        width: 100%;
+    }
+
+    .smltown_onboarding {
+        padding: 14px;
+    }
+
+    .smltown_primaryBtn {
+        width: 100%;
+    }
+}
+
+@media (pointer: coarse) {
+    .smltown_langBtn {
+        min-height: 32px;
+        padding: 4px 6px;
+    }
 }

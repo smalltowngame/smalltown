@@ -56,9 +56,15 @@ export interface GameSummary {
   openVoting?: number | null;
   endTurn?: number | null;
   lastConnection?: string | null;
+  lastConnectionTs?: number | null;
+  createdAt?: string | null;
+  createdAtTs?: number | null;
   password?: number | string | null;
   admin?: string | null;
   players: number;
+  bots?: number | null;
+  spectators?: number | null;
+  alivePlayers?: number | null;
   playing: number;
   message?: string | null;
   own: number;

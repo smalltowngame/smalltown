@@ -6,16 +6,19 @@ import {
   Layers,
   Play,
   Settings,
+  ShieldCheck,
   Shuffle,
   User,
   X,
 } from 'lucide-react';
-import type { CardCatalogEntry, GameInfo, PlayerState } from '../types/game';
+import type { CardCatalogEntry, GameInfo, Lang, PlayerState } from '../types/game';
 import type { Dictionary } from '../i18n/translations';
 
 interface RoomDrawerProps {
   open: boolean;
   onClose: () => void;
+  lang: Lang;
+  onChangeLang: (lang: Lang) => void;
   t: Dictionary;
   game: GameInfo;
   myPlayer: PlayerState | undefined;
@@ -41,6 +44,8 @@ type TabKey = 'master' | 'cards' | 'rules' | 'profile';
 export function RoomDrawer({
   open,
   onClose,
+  lang,
+  onChangeLang,
   t,
   game,
   myPlayer,
@@ -92,6 +97,7 @@ export function RoomDrawer({
 
   function handleToggleCard(key: string) {
     if (!isAdmin || isInGame) return;
+    if (key === 'werewolf_classic_werewolf') return; // Werewolf is required in every game
     const next = { ...selectedCards };
     if (key in next) {
       delete next[key];
@@ -191,7 +197,7 @@ export function RoomDrawer({
                 </div>
               </button>
 
-              {game.status === 3 && isAdmin ? (
+              {game.status === 3 && isAdmin && Number(game.endTurn ?? 1) === 1 ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -225,12 +231,13 @@ export function RoomDrawer({
               {cardsCatalog
                 .filter((c) => c.key !== '_villager')
                 .map((card) => {
-                  const enabled = card.key in selectedCards;
+                  const isRequired = card.key === 'werewolf_classic_werewolf';
+                  const enabled = isRequired || card.key in selectedCards;
                   return (
                     <button
                       key={card.key}
                       type="button"
-                      disabled={!isAdmin || isInGame}
+                      disabled={!isAdmin || isInGame || isRequired}
                       onClick={() => handleToggleCard(card.key)}
                       className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border-2 p-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-65 ${
                         enabled
@@ -424,6 +431,39 @@ export function RoomDrawer({
                 {copied ? <Check className="h-4 w-4 text-green-700" /> : <Copy className="h-4 w-4" />}
                 {copied ? t.copied : t.copyRoomLink}
               </button>
+
+              <div className="rounded-xl border border-[#cfd6c7] bg-white p-3.5">
+                <div className="mb-2 text-xs font-bold text-[#3f4c36]">{t.langLabel}</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['es', 'en'] as const).map((code) => {
+                    const active = lang === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => onChangeLang(code)}
+                        className={`cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold uppercase transition ${
+                          active
+                            ? 'border-[#416900] bg-[#6ca200] text-white'
+                            : 'border-[#c8d0bf] bg-[#f7faf4] text-[#2a3820] hover:border-[#8da179]'
+                        }`}
+                      >
+                        {code === 'es' ? 'Español' : 'English'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-[#78876e]/20 pt-3">
+                <a
+                  href="/policy.html"
+                  className="flex w-full items-center gap-2 rounded-xl border border-[#cfd6c7] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#3f4c36] transition hover:border-[#5f9600] hover:bg-[#f1f6ea]"
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#4c7d00]" aria-hidden="true" />
+                  {t.privacyPolicy}
+                </a>
+              </div>
             </div>
           ) : null}
         </div>

@@ -57,3 +57,26 @@
 .st-safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+dialog.st-guide-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.st-guide-dialog[open] {
+  display: flex;
+}
+
+dialog.st-guide-dialog::backdrop {
+  background-color: rgba(15, 24, 11, 0.62);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.st-tablist-scroll {
+  scrollbar-width: none;
+}
+
+.st-tablist-scroll::-webkit-scrollbar {
+  display: none;
+}

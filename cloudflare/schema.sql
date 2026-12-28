@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS smltown_games (
   players INTEGER,
   ISO TEXT,
   lastConnection INTEGER NOT NULL DEFAULT (unixepoch()),
+  createdAt INTEGER,
   public INTEGER DEFAULT 1
 );
 

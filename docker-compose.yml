@@ -1,0 +1,74 @@
+services:
+  db:
+    image: mariadb:10.6
+    restart: unless-stopped
+    command: --sql-mode="" --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-smalltown}
+      MARIADB_DATABASE: ${DATA_NAME:-smalltown}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: "80"
+      WS_PORT: "9000"
+      APP_ROOT: /app
+      STATIC_DIR: /app/static
+      MYSQL_LOCATION: db
+      MYSQL_PORT: "3306"
+      DATA_NAME: ${DATA_NAME:-smalltown}
+      MYSQL_USERNAME: ${MYSQL_USERNAME:-root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-smalltown}
+      ajax_server: "1"
+      websocket_server: "1"
+      websocket_autoload: "0"
+      local_servers: "0"
+      public_games: "1"
+      debug: "1"
+    ports:
+      - "${SMALLTOWN_HTTP_PORT:-8090}:80"
+      - "${SMALLTOWN_WS_PORT:-9000}:9000"
+    volumes:
+      - .:/app
+      - ./commons_remove:/app/static:ro
+    networks:
+      - default
+      - web
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.routers.smalltown-insecure.entrypoints=web"
+      - "traefik.http.routers.smalltown-insecure.rule=Host(`smalltown.localhost`)"
+      - "traefik.http.routers.smalltown-insecure.service=smalltown"
+      - "traefik.http.routers.smalltown.entrypoints=websecure"
+      - "traefik.http.routers.smalltown.rule=Host(`smalltown.localhost`)"
+      - "traefik.http.routers.smalltown.tls=true"
+      - "traefik.http.routers.smalltown.service=smalltown"
+      - "traefik.http.services.smalltown.loadbalancer.server.port=80"
+      - "traefik.http.routers.smalltown-ws.entrypoints=websecure"
+      - "traefik.http.routers.smalltown-ws.rule=Host(`smalltown.localhost`) && Path(`/smltown_websocket.php`)"
+      - "traefik.http.routers.smalltown-ws.priority=100"
+      - "traefik.http.routers.smalltown-ws.tls=true"
+      - "traefik.http.routers.smalltown-ws.service=smalltown-ws"
+      - "traefik.http.services.smalltown-ws.loadbalancer.server.port=9000"
+
+volumes:
+  db_data:
+
+networks:
+  web:
+    external: true

@@ -1,0 +1,15 @@
+.git
+.gitignore
+.gitattributes
+old.gitignore
+old.gitattributes
+nbproject
+commons_remove
+img/old
+lang/cp
+utils/*.log
+utils/*.err
+config.php
+docker-compose.yml
+server/node_modules
+server/dist

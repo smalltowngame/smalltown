@@ -35,7 +35,7 @@ SMLTOWN.Transform = {
         if (cols) {
             width = totalWidth / cols - 14 + "px";
         } else {
-            width: "inherit"
+            width = "inherit";
         }
 
         $("#gameWidth").remove();
@@ -74,7 +74,7 @@ SMLTOWN.Transform = {
                 this.chatFocusOut = this.chatFocusOutSave;
             }
             //
-            $("smltown_menuIcon").show();
+            $("#smltown_menuIcon").show();
         } else if (9 * $("#smltown_html").width() < 16 * $("#smltown_html").height()) {
             console.log("3:4");
 
@@ -94,7 +94,7 @@ SMLTOWN.Transform = {
                 'width': "100%"
             });
 
-            $("smltown_menuIcon").hide();
+            $("#smltown_menuIcon").hide();
             //chat
             this.chatFocusOutSave = this.chatFocusOut;
             this.chatFocusOut = function() {
@@ -125,7 +125,7 @@ SMLTOWN.Transform = {
             $("#smltown_header").css({
                 'width': $("#smltown_menuContent").width() + $("#smltown_list").width()
             });
-            $("smltown_menuIcon").hide();
+            $("#smltown_menuIcon").hide();
             //chat
             this.chatFocusOutSave = this.chatFocusOut;
             this.chatFocusOut = function() {
@@ -199,7 +199,8 @@ SMLTOWN.Transform = {
     }
     ,
     updateHeader: function() { //only touch
-        var Y = parseInt($("#smltown_list > div").css('transform').split(',')[5]);
+        var transform = $("#smltown_list > div").css('transform');
+        var Y = (transform && transform !== 'none') ? parseInt(transform.split(',')[5], 10) : 0;
         if (Y < 0) {
             $("#smltown_game").addClass("smltown_thinHeader");
         } else {

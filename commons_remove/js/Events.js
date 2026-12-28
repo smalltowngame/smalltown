@@ -149,7 +149,7 @@ SMLTOWN.Events = {
                 $this.addClass("smltown_selectedRulesCard");
                 $("#smltown_body").append("<div id='smltown_infoSelectedCard'>"
                         + SMLTOWN.cards[$this.attr("smltown_card")].lang.name
-                        + "<p>" + SMLTOWN.cards[$this.attr("smltown_card")].lang.rules + "</p>");
+                        + "<p>" + SMLTOWN.cards[$this.attr("smltown_card")].lang.rules + "</p></div>");
             }, 1);
         });
     }
@@ -377,7 +377,8 @@ SMLTOWN.Events = {
 
             pageX = e.originalEvent.touches[0].pageX;
             pageY = e.originalEvent.touches[0].pageY;
-            var Y = parseInt($this.css('transform').split(',')[5]);
+            var transform = $this.css('transform');
+            var Y = (transform && transform !== 'none') ? parseInt(transform.split(',')[5], 10) : 0;
             originScrollY = Y - pageY;
 
             $(this).on("touchmove", function (e) {
@@ -644,7 +645,7 @@ SMLTOWN.Events = {
                     textInput[0].setSelectionRange(8, 8); //number of characters *2
                 }
                 var checkBoxes = $this.find("input[type=checkbox]");
-                if (checkBoxes) {
+                if (checkBoxes.length) {
                     checkBoxes.prop("checked", !checkBoxes.prop("checked")).change(); //change event fire
                 }
                 return false; //prevent focusout
@@ -779,7 +780,7 @@ SMLTOWN.Events = {
             //other social friends
             var socialFriends = SMLTOWN.Social.friends;
             if (socialFriends) {
-                for (var i = 0; i < socialFriends; i++) {
+                for (var i = 0; i < socialFriends.length; i++) {
                     if (socialFriends[i] == player.socialId) {
                         SMLTOWN.Message.flash("_isFriend");
                         $("#smltown_addFriend").hide();
@@ -790,7 +791,7 @@ SMLTOWN.Events = {
 
             var something = false;
             $('#smltown_pictureContextMenu > div').each(function () {
-                if ("none" != $(this).css("dislpay")) {
+                if ("none" != $(this).css("display")) {
                     something = true;
                 }
             });

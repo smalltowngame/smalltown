@@ -25,6 +25,10 @@ var lang = {
     ,
     playingHere: "you are playing here"
     ,
+    areActive: "Active ",
+    playersIn: " players in ",
+    games: " games."
+    ,
     //GAME TEXTS//////////////////////////////////////////////////////////////
     //
     //MENU
@@ -342,4 +346,66 @@ var lang = {
     shareThisError: "Please let us know this error on 'sml.town' webpage, thanks."
     ,
     lookingGames: "looking for games.."
+    ,
+    appTagline: "Werewolf card game for playing with friends in real time"
+    ,
+    roomInputLabel: "Room name"
+    ,
+    roomNameHint: "Type a room name (min. 3 characters) to search existing games or create a new one."
+    ,
+    roomHintTooShort: "Enter at least 3 characters to search or create a room."
+    ,
+    roomHintSearching: "Checking if this room name is available..."
+    ,
+    roomHintAvailable: "Name available! Click Create game (or press Enter)."
+    ,
+    roomHintExists: "A room with this name already exists. Select it below to join."
+    ,
+    emptyTitle: "No active games yet"
+    ,
+    emptyIntro: "Create your first room in seconds and invite your group (minimum 4 players, or try solo with bots)."
+    ,
+    howToTitle: "How to get started"
+    ,
+    howToStep1: "Type a room name above (3+ characters) and click Create game."
+    ,
+    howToStep2: "Share the room link with friends so they can join from their phone or browser."
+    ,
+    howToStep3: "Open the Master menu to choose cards, deal new cards, and start the night."
+    ,
+    rolesTitle: "Available roles"
+    ,
+    roleWerewolf: "Werewolf — hunts one victim every night."
+    ,
+    roleSeer: "Seer — checks whether a player is a werewolf."
+    ,
+    roleWitch: "Witch — one heal potion and one poison potion."
+    ,
+    roleAngel: "Guardian Angel — protects one player each night."
+    ,
+    roleCupid: "Cupid — links two players as lovers until death."
+    ,
+    roleHunter: "Hunter — shoots one player when dying."
+    ,
+    roleGirl: "Girl — turns into a werewolf if attacked."
+    ,
+    roleVillager: "Villager — debates and votes during the day."
+    ,
+    quickCreate: "Create a quick test room"
+    ,
+    noSearchMatches: "No rooms match that name yet. Click Create game to start it."
+    ,
+    connWebsocket: ""
+    ,
+    connAjax: "Fallback (AJAX)"
+    ,
+    connConnecting: "Connecting..."
+    ,
+    playersLabel: "players"
+    ,
+    adminLabel: "host"
+    ,
+    gameStartedLabel: "game started"
+    ,
+    langSwitchLabel: "Language"
 };

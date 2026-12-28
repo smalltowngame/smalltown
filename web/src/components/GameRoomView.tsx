@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Bot,
   Crown,
+  Eye,
   Heart,
   Menu,
   MessageSquare,
@@ -42,11 +43,14 @@ interface GameRoomViewProps {
   cardMemory: ParsedCardMemory;
   chatMessages: ChatEntry[];
   witchDyingIds: number[];
+  isObserving?: boolean;
+  onJoinAsPlayer?: () => void;
   onBackToLobby: () => void;
   onSendChat: (text: string, isNight: boolean) => void;
   onDealCards: () => void;
   onStartGame: () => void;
   onEndDayTurn: () => void;
+  onOpenVotingEnd: () => void;
   onSaveCards: (cards: Record<string, number>) => void;
   onSetRule: (action: 'setPublicGameRule' | 'setOpenVoting' | 'setEndTurnRule', value: number) => void;
   onSetDayTime: (seconds: number) => void;
@@ -58,6 +62,7 @@ interface GameRoomViewProps {
   onVotePlayer: (targetPlayId: number | null) => void;
   onNightSelect: (payload: Record<string, unknown>) => void;
   onFlash: (msg: string) => void;
+  onOpenRoleGuide?: (roleKey: string) => void;
 }
 
 export function GameRoomView({
@@ -72,11 +77,14 @@ export function GameRoomView({
   cardMemory,
   chatMessages,
   witchDyingIds,
+  isObserving = false,
+  onJoinAsPlayer,
   onBackToLobby,
   onSendChat,
   onDealCards,
   onStartGame,
   onEndDayTurn,
+  onOpenVotingEnd,
   onSaveCards,
   onSetRule,
   onSetDayTime,
@@ -88,6 +96,7 @@ export function GameRoomView({
   onVotePlayer,
   onNightSelect,
   onFlash,
+  onOpenRoleGuide,
 }: GameRoomViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
@@ -101,6 +110,7 @@ export function GameRoomView({
   const [dayDeadlineSec, setDayDeadlineSec] = useState<number | null>(null);
   const [myVoteId, setMyVoteId] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const firedDayEndRef = useRef(false);
 
   const playerList = useMemo(() => Object.values(players), [players]);
   const myPlayer = myPlay ? players[myPlay.id] : undefined;
@@ -121,6 +131,12 @@ export function GameRoomView({
     }
   }, [game.cards]);
 
+  const activeDeckRoles = useMemo(() => {
+    const keys = new Set(Object.keys(selectedCardsMap));
+    keys.add('_villager');
+    return t.guideRoles.filter((r) => keys.has(r.key));
+  }, [selectedCardsMap, t.guideRoles]);
+
   const isNightPhase = game.status === 1 || (Boolean(game.night) && game.night !== 'preDay' && game.night !== 'end');
   const isDayPhase = game.status === 3;
   const isGameOver = game.status === 5;
@@ -133,8 +149,10 @@ export function GameRoomView({
   useEffect(() => {
     if (isDayPhase && game.time !== undefined && game.time !== null && Number(game.time) > 0) {
       setDayDeadlineSec(Date.now() / 1000 + Number(game.time));
-    } else if (!isDayPhase) {
+      firedDayEndRef.current = false;
+    } else if (!isDayPhase || game.time === null) {
       setDayDeadlineSec(null);
+      firedDayEndRef.current = false;
     }
   }, [isDayPhase, game.time]);
 
@@ -143,6 +161,29 @@ export function GameRoomView({
     const id = window.setInterval(() => setNowSec(Date.now() / 1000), 1000);
     return () => window.clearInterval(id);
   }, [isDayPhase, dayDeadlineSec]);
+
+  // Trigger server-side vote close when day countdown reaches 0 (idempotent on server)
+  useEffect(() => {
+    if (
+      !isObserving &&
+      isDayPhase &&
+      dayDeadlineSec !== null &&
+      nowSec >= dayDeadlineSec &&
+      !firedDayEndRef.current
+    ) {
+      firedDayEndRef.current = true;
+      onOpenVotingEnd();
+    }
+  }, [isObserving, isDayPhase, dayDeadlineSec, nowSec, onOpenVotingEnd]);
+
+  // Hydrate myVoteId from server state on reload/updates
+  useEffect(() => {
+    if (isDayPhase && myPlayer) {
+      if (myPlayer.sel !== undefined) {
+        setMyVoteId(myPlayer.sel === null ? null : Number(myPlayer.sel));
+      }
+    }
+  }, [isDayPhase, myPlayer?.sel]);
 
   // Clear local vote / selections when leaving phases
   useEffect(() => {
@@ -160,7 +201,8 @@ export function GameRoomView({
 
   const voteCounts = useMemo(() => {
     const map: Record<number, number> = {};
-    if (Number(game.openVoting ?? 1) !== 1) return map;
+    const isWolfNightTurn = isMyNightTurn && myCardKey === 'werewolf_classic_werewolf';
+    if (Number(game.openVoting ?? 1) !== 1 && !isWolfNightTurn) return map;
     for (const p of playerList) {
       if (p.sel !== null && p.sel !== undefined) {
         const target = Number(p.sel);
@@ -168,7 +210,7 @@ export function GameRoomView({
       }
     }
     return map;
-  }, [playerList, game.openVoting]);
+  }, [playerList, game.openVoting, isMyNightTurn, myCardKey]);
 
   let phaseLabel = t.phaseWaiting;
   if (game.status === 1) phaseLabel = t.phaseNight;
@@ -180,6 +222,7 @@ export function GameRoomView({
   const dayRemaining = isDayPhase && dayDeadlineSec !== null ? Math.max(0, Math.round(dayDeadlineSec - nowSec)) : 0;
 
   function handlePlayerClick(target: PlayerState) {
+    if (isObserving) return;
     void triggerTapHaptic();
     const isTargetDead = Number(target.status) === -1;
     const isTargetSpectator = Number(target.admin) === -1 || Number(target.admin) === 9;
@@ -290,35 +333,47 @@ export function GameRoomView({
             type="button"
             onClick={onBackToLobby}
             aria-label={t.back}
-            className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 text-xs font-bold text-[#e8f2dc] transition hover:bg-white/20"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/10 text-xs font-bold text-[#e8f2dc] transition hover:bg-white/20 sm:w-auto sm:px-2.5"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 shrink-0" />
             <span className="hidden sm:inline">{t.back}</span>
           </button>
         }
         rightSlot={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setCardFlipped(false);
-                setCardOpen(true);
-              }}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#b4e13c]/60 bg-[#5f9600] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#4f7d00]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{t.myCard}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label={t.menuMaster}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-bold text-[#e8f2dc] transition hover:bg-white/20"
-            >
-              <Menu className="h-4 w-4" />
-              <span className="hidden sm:inline">{t.menuMaster}</span>
-            </button>
-          </div>
+          isObserving ? (
+            onJoinAsPlayer ? (
+              <button
+                type="button"
+                onClick={onJoinAsPlayer}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#b4e13c]/60 bg-[#5f9600] px-2.5 text-xs font-bold whitespace-nowrap text-white shadow-sm transition hover:bg-[#4f7d00] sm:px-3"
+              >
+                <span>{t.joinAsPlayer}</span>
+              </button>
+            ) : null
+          ) : (
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCardFlipped(false);
+                  setCardOpen(true);
+                }}
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#b4e13c]/60 bg-[#5f9600] px-2.5 text-xs font-bold whitespace-nowrap text-white shadow-sm transition hover:bg-[#4f7d00] sm:gap-1.5 sm:px-3"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>{t.myCard}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label={t.menuMaster}
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 text-xs font-bold text-[#e8f2dc] transition hover:bg-white/20 sm:w-auto sm:px-2.5"
+              >
+                <Menu className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">{t.menuMaster}</span>
+              </button>
+            </div>
+          )
         }
       />
 
@@ -367,6 +422,66 @@ export function GameRoomView({
           ) : null}
         </div>
       </div>
+
+      {/* Active deck cards strip */}
+      {activeDeckRoles.length > 0 ? (
+        <div
+          className={`st-tablist-scroll flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-1.5 ${
+            isNightPhase
+              ? 'border-slate-700/70 bg-slate-900/70 text-slate-200'
+              : 'border-black/10 bg-[#f2f6ec]/90 text-[#2d3b1e]'
+          }`}
+        >
+          <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider opacity-70">
+            {t.roomCardsInPlay}:
+          </span>
+          {activeDeckRoles.map((role) => (
+            <button
+              key={role.key}
+              type="button"
+              onClick={() => onOpenRoleGuide?.(role.key)}
+              title={`${role.name} — ${role.desc.replace(/\*\*/g, '')}`}
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-1.5 py-0.5 text-[11px] font-semibold transition ${
+                isNightPhase
+                  ? 'border-slate-600/80 bg-slate-800/90 text-slate-100 hover:border-[#b4e13c]'
+                  : 'border-[#c5cfb9] bg-white text-[#1c2816] hover:border-[#5f9600]'
+              }`}
+            >
+              <img
+                src={role.image}
+                alt={role.name}
+                className="h-5 w-4 shrink-0 rounded-[3px] object-cover"
+              />
+              <span className="whitespace-nowrap">{role.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Observing banner */}
+      {isObserving ? (
+        <div
+          className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs font-medium ${
+            isNightPhase
+              ? 'border-sky-400/30 bg-sky-950/80 text-sky-100'
+              : 'border-[#5f9600]/25 bg-[#eef5e3] text-[#28400d]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {t.observingBanner}
+          </span>
+          {onJoinAsPlayer ? (
+            <button
+              type="button"
+              onClick={onJoinAsPlayer}
+              className="cursor-pointer rounded-lg bg-[#5f9600] px-3 py-1 text-[11px] font-bold text-white transition hover:bg-[#4e7e00]"
+            >
+              {t.joinAsPlayer}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Role-specific action banner */}
       {isMyNightTurn && myCardInfo ? (
@@ -661,32 +776,42 @@ export function GameRoomView({
             <div ref={chatEndRef} />
           </div>
 
-          <form
-            onSubmit={handleSubmitChat}
-            className={`st-safe-bottom flex shrink-0 items-center gap-2 border-t p-2.5 ${
-              isNightPhase ? 'border-slate-700 bg-slate-900' : 'border-black/10 bg-white'
-            }`}
-          >
-            <input
-              type="text"
-              value={chatDraft}
-              onChange={(e) => setChatDraft(e.target.value)}
-              placeholder={t.chatPlaceholder}
-              maxLength={300}
-              className={`h-10 min-w-0 flex-1 rounded-xl border px-3 text-sm outline-none ${
-                isNightPhase
-                  ? 'border-slate-600 bg-slate-800 text-white focus:border-indigo-400'
-                  : 'border-[#b4bea9] bg-[#f8faf5] text-[#1c2816] focus:border-[#5f9600]'
+          {isObserving ? (
+            <div
+              className={`shrink-0 border-t px-3 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] text-center text-xs ${
+                isNightPhase ? 'border-slate-700 bg-slate-900 text-slate-300' : 'border-black/10 bg-white text-[#4b5642]'
               }`}
-            />
-            <button
-              type="submit"
-              aria-label={t.send}
-              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#5f9600] text-white transition hover:bg-[#4e7e00]"
             >
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
+              {t.observerChatHint}
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSubmitChat}
+              className={`flex shrink-0 items-center gap-2 border-t p-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.625rem)] ${
+                isNightPhase ? 'border-slate-700 bg-slate-900' : 'border-black/10 bg-white'
+              }`}
+            >
+              <input
+                type="text"
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                placeholder={t.chatPlaceholder}
+                maxLength={300}
+                className={`h-10 min-w-0 flex-1 rounded-xl border px-3 text-sm outline-none ${
+                  isNightPhase
+                    ? 'border-slate-600 bg-slate-800 text-white focus:border-indigo-400'
+                    : 'border-[#b4bea9] bg-[#f8faf5] text-[#1c2816] focus:border-[#5f9600]'
+                }`}
+              />
+              <button
+                type="submit"
+                aria-label={t.send}
+                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#5f9600] text-white transition hover:bg-[#4e7e00]"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          )}
         </aside>
       </div>
 
@@ -703,6 +828,8 @@ export function GameRoomView({
       <RoomDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
+        lang={lang}
+        onChangeLang={onChangeLang}
         t={t}
         game={game}
         myPlayer={myPlayer}

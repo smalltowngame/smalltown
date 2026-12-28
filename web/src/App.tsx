@@ -14,6 +14,7 @@ import {
 import { LobbyView } from './components/LobbyView';
 import { GameRoomView } from './components/GameRoomView';
 import { NotificationModal } from './components/NotificationModal';
+import { InstructionsModal, type GuideTab } from './components/InstructionsModal';
 import { detectInitialLang, persistLang, TRANSLATIONS } from './i18n/translations';
 import type {
   CardCatalogEntry,
@@ -35,12 +36,15 @@ import {
 } from './utils/native';
 import { formatServerMessage, parseRulesJS } from './utils/rulesParser';
 
-function parseHashGameId(): number | null {
-  const match = window.location.hash.match(/^#\/game\/(\d+)/);
-  if (match) return Number(match[1]);
+function parseHashRoute(): { gameId: number | null; observe: boolean } {
+  const match = window.location.hash.match(/^#\/game\/(\d+)(?:\?(.*))?$/);
+  if (match) {
+    const qs = new URLSearchParams(match[2] ?? '');
+    return { gameId: Number(match[1]), observe: qs.get('observe') === '1' };
+  }
   const legacy = window.location.hash.match(/^#(\d+)/);
-  if (legacy) return Number(legacy[1]);
-  return null;
+  if (legacy) return { gameId: Number(legacy[1]), observe: false };
+  return { gameId: null, observe: false };
 }
 
 export function App() {
@@ -54,7 +58,9 @@ export function App() {
   const [creatingGame, setCreatingGame] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
-  const [activeGameId, setActiveGameId] = useState<number | null>(parseHashGameId);
+  const initialRoute = useMemo(() => parseHashRoute(), []);
+  const [activeGameId, setActiveGameId] = useState<number | null>(initialRoute.gameId);
+  const [observeMode, setObserveMode] = useState<boolean>(initialRoute.observe);
   const [gameInfo, setGameInfo] = useState<GameInfo | null>(null);
   const [players, setPlayers] = useState<Record<number, PlayerState>>({});
   const [myPlay, setMyPlay] = useState<MyPlayState | null>(null);
@@ -64,10 +70,20 @@ export function App() {
 
   const [notifications, setNotifications] = useState<RoomNotification[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-  const [passwordModal, setPasswordModal] = useState<{ gameId: number; wrong: boolean } | null>(null);
+  const [passwordModal, setPasswordModal] = useState<{ gameId: number; wrong: boolean; observe: boolean } | null>(null);
   const [passwordInput, setPasswordInput] = useState('');
+  const [instructionsState, setInstructionsState] = useState<{ open: boolean; tab: GuideTab; roleKey: string | null }>({
+    open: false,
+    tab: 'overview',
+    roleKey: null,
+  });
+
+  const openInstructions = useCallback((tab: GuideTab = 'overview', roleKey?: string) => {
+    setInstructionsState({ open: true, tab, roleKey: roleKey ?? null });
+  }, []);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const roomPasswordRef = useRef<string | undefined>(undefined);
   const lastNightRef = useRef<string | null>(null);
   const playersRef = useRef<Record<number, PlayerState>>({});
   playersRef.current = players;
@@ -104,7 +120,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setActiveGameId(parseHashGameId());
+    const onHash = () => {
+      const route = parseHashRoute();
+      setActiveGameId(route.gameId);
+      setObserveMode(route.observe);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -120,18 +140,24 @@ export function App() {
   const navigateLobby = useCallback(() => {
     window.location.hash = '';
     setActiveGameId(null);
+    setObserveMode(false);
     setGameInfo(null);
     setPlayers({});
     setMyPlay(null);
     setChatMessages([]);
     setWitchDyingIds([]);
     setNotifications([]);
+    roomPasswordRef.current = undefined;
     lastNightRef.current = null;
   }, []);
 
   // Native Android back button handling
   useEffect(() => {
     return registerAndroidBackHandler(() => {
+      if (instructionsState.open) {
+        setInstructionsState((prev) => ({ ...prev, open: false }));
+        return true;
+      }
       if (passwordModal) {
         setPasswordModal(null);
         return true;
@@ -142,7 +168,7 @@ export function App() {
       }
       return false;
     });
-  }, [activeGameId, navigateLobby, passwordModal]);
+  }, [activeGameId, instructionsState.open, navigateLobby, passwordModal]);
 
   const enqueueNotification = useCallback((raw: string, ackRequired: boolean) => {
     const formatted = formatServerMessage(raw, tRef.current, playersRef.current);
@@ -217,6 +243,9 @@ export function App() {
               void triggerWakeVibration();
             } else if (!merged.night) {
               lastNightRef.current = null;
+            }
+            if (merged.status !== 1 || merged.night !== 'werewolf_classic_witch') {
+              setWitchDyingIds([]);
             }
             return merged;
           });
@@ -311,6 +340,18 @@ export function App() {
     }
   }, [user?.id]);
 
+  const searchGameByName = useCallback(
+    async (name: string): Promise<GameSummary[]> => {
+      if (!user?.id) return [];
+      try {
+        return await fetchGamesList({ userId: user.id, name });
+      } catch {
+        return [];
+      }
+    },
+    [user?.id]
+  );
+
   useEffect(() => {
     if (activeGameId === null && user?.id) {
       void reloadLobby();
@@ -336,7 +377,7 @@ export function App() {
 
       const res = await sendGameAction(payload);
       if (res.askPassword) {
-        setPasswordModal({ gameId: activeGameId, wrong: res.wrongPassword });
+        setPasswordModal({ gameId: activeGameId, wrong: res.wrongPassword, observe: false });
         return;
       }
       if (res.goLobby) {
@@ -351,22 +392,23 @@ export function App() {
     [activeGameId, applyPacket, navigateLobby, showToast, user?.id]
   );
 
-  // Join active room & keep updated via WebSocket or polling
+  // Join or observe active room & keep updated via WebSocket or polling
   useEffect(() => {
     if (activeGameId === null || !user?.id) return;
     let cancelled = false;
     let pollTimer: number | null = null;
 
-    const joinRoom = async (password?: string) => {
+    const enterRoom = async (password?: string) => {
+      const effectivePassword = password !== undefined ? password : roomPasswordRef.current;
       const res = await sendGameAction({
-        action: 'addUserInGame',
+        action: observeMode ? 'observeGame' : 'addUserInGame',
         gameId: activeGameId,
         userId: user.id,
-        ...(password !== undefined ? { password } : {}),
+        ...(effectivePassword !== undefined ? { password: effectivePassword } : {}),
       });
       if (cancelled) return;
       if (res.askPassword) {
-        setPasswordModal({ gameId: activeGameId, wrong: res.wrongPassword });
+        setPasswordModal({ gameId: activeGameId, wrong: res.wrongPassword, observe: observeMode });
         return;
       }
       if (res.goLobby) {
@@ -376,9 +418,9 @@ export function App() {
       for (const pkt of res.packets) applyPacket(pkt);
     };
 
-    void joinRoom();
+    void enterRoom();
 
-    if (settings?.websocket_server === 1) {
+    if (!observeMode && settings?.websocket_server === 1) {
       try {
         const ws = new WebSocket(buildWebSocketUrl());
         wsRef.current = ws;
@@ -397,11 +439,28 @@ export function App() {
       }
     }
 
-    // Polling fallback (active whenever WS is disabled/closed)
+    // Polling fallback (active whenever WS is disabled/closed or in read-only observe mode)
     pollTimer = window.setInterval(async () => {
       if (cancelled) return;
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return;
+      if (!observeMode && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return;
       try {
+        if (observeMode && !myPlayRef.current) {
+          const res = await sendGameAction({
+            action: 'observeGame',
+            gameId: activeGameId,
+            userId: user.id,
+            ...(roomPasswordRef.current !== undefined ? { password: roomPasswordRef.current } : {}),
+          });
+          if (cancelled) return;
+          if (res.goLobby) {
+            navigateLobby();
+            return;
+          }
+          if (!res.askPassword) {
+            for (const pkt of res.packets) applyPacket(pkt);
+          }
+          return;
+        }
         const res = await pollGameUpdates(activeGameId, user.id);
         if (cancelled) return;
         if (res.goLobby) {
@@ -422,7 +481,7 @@ export function App() {
         wsRef.current = null;
       }
     };
-  }, [activeGameId, applyPacket, navigateLobby, settings?.websocket_server, user?.id]);
+  }, [activeGameId, observeMode, applyPacket, navigateLobby, settings?.websocket_server, user?.id]);
 
   // When it becomes the Witch's night turn, fetch dying players list
   useEffect(() => {
@@ -449,8 +508,24 @@ export function App() {
   }
 
   function handleOpenGame(game: GameSummary) {
+    roomPasswordRef.current = undefined;
+    setObserveMode(false);
     window.location.hash = `#/game/${game.id}`;
     setActiveGameId(game.id);
+  }
+
+  function handleObserveGame(game: GameSummary) {
+    roomPasswordRef.current = undefined;
+    setMyPlay(null);
+    setObserveMode(true);
+    window.location.hash = `#/game/${game.id}?observe=1`;
+    setActiveGameId(game.id);
+  }
+
+  function handleJoinAsPlayer() {
+    if (activeGameId === null) return;
+    setObserveMode(false);
+    window.location.hash = `#/game/${activeGameId}`;
   }
 
   async function handleDeleteGame(gameId: number) {
@@ -469,15 +544,16 @@ export function App() {
     e.preventDefault();
     if (!passwordModal || !user?.id) return;
     const res = await sendGameAction({
-      action: 'addUserInGame',
+      action: passwordModal.observe ? 'observeGame' : 'addUserInGame',
       gameId: passwordModal.gameId,
       userId: user.id,
       password: passwordInput,
     });
     if (res.askPassword) {
-      setPasswordModal({ gameId: passwordModal.gameId, wrong: true });
+      setPasswordModal({ gameId: passwordModal.gameId, wrong: true, observe: passwordModal.observe });
       return;
     }
+    roomPasswordRef.current = passwordInput;
     setPasswordModal(null);
     setPasswordInput('');
     for (const pkt of res.packets) applyPacket(pkt);
@@ -512,6 +588,8 @@ export function App() {
           cardMemory={cardMemory}
           chatMessages={chatMessages}
           witchDyingIds={witchDyingIds}
+          isObserving={observeMode && !myPlay}
+          onJoinAsPlayer={handleJoinAsPlayer}
           onBackToLobby={navigateLobby}
           onSendChat={(text, isNight) => {
             setChatMessages((prev) => [
@@ -531,6 +609,7 @@ export function App() {
           onDealCards={() => void dispatchAction('restartGame')}
           onStartGame={() => void dispatchAction('startGame')}
           onEndDayTurn={() => void dispatchAction('endTurn')}
+          onOpenVotingEnd={() => void dispatchAction('openVotingEnd')}
           onSaveCards={(cards) => void dispatchAction('saveCards', { cards })}
           onSetRule={(action, value) => void dispatchAction(action, { value })}
           onSetDayTime={(time) => void dispatchAction('setDayTime', { time })}
@@ -554,6 +633,7 @@ export function App() {
           }}
           onNightSelect={(payload) => void dispatchAction('nightSelect', payload)}
           onFlash={showToast}
+          onOpenRoleGuide={(roleKey) => openInstructions('roles', roleKey)}
         />
       ) : (
         <LobbyView
@@ -566,12 +646,24 @@ export function App() {
           creating={creatingGame}
           onReload={() => void reloadLobby()}
           onCreateGame={handleCreateGame}
+          onSearchGameByName={searchGameByName}
           onOpenGame={handleOpenGame}
+          onObserveGame={handleObserveGame}
           onDeleteGame={handleDeleteGame}
           onExitGame={handleExitGame}
+          onOpenInstructions={openInstructions}
           isOnline={isOnline}
         />
       )}
+
+      <InstructionsModal
+        open={instructionsState.open}
+        initialTab={instructionsState.tab}
+        focusRoleKey={instructionsState.roleKey}
+        onClose={() => setInstructionsState((prev) => ({ ...prev, open: false }))}
+        lang={lang}
+        t={t}
+      />
 
       <NotificationModal
         notification={currentNotification}

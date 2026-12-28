@@ -49,7 +49,7 @@ SMLTOWN.Util = {
     ,
     deleteCookie: function(name) {
         if (this.getCookie(name)) {
-            document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
+            document.cookie = name + '=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
         }
     }
     ,
@@ -94,7 +94,7 @@ SMLTOWN.Game.askPassword = function(log) {
             + "<div id='smltown_cancel' class='smltown_button'>Cancel</div>"
             + "<div class='smltown_log'>" + log + "</div>"
             + "</form>"
-            + "<div>");
+            + "</div>");
     $("#smltown_password").focus();
     $("#smltown_passwordForm").submit(function() {
         var password = $("#smltown_password").val();

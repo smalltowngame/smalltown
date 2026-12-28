@@ -64,7 +64,7 @@ export const MAFIA_WEREWOLF_CARDS: Record<string, D1CardDefinition> = {
   _villager: {
     key: '_villager',
     text: {
-      en: { name: 'Villager', rules: 'any special hability', quote: 'so then ...' },
+      en: { name: 'Villager', rules: 'No special ability', quote: 'so then ...' },
       es: { name: 'Aldeano', rules: 'sin habilidad' },
     },
     clientFragment: '',
@@ -74,13 +74,18 @@ export const MAFIA_WEREWOLF_CARDS: Record<string, D1CardDefinition> = {
     initiative: 0,
     max: 1,
     text: {
-      en: { name: 'Guargian Angel', rules: 'protect someone every night', cantYourself: "Guardian Angel can't protect yourself" },
+      en: { name: 'Guardian Angel', rules: 'protect someone every night', cantYourself: "Guardian Angel can't protect yourself" },
       es: { name: 'Ángel Guardián', rules: 'protege a alguien cada noche', cantYourself: 'El Angel Guardian no puede protegerse a si mismo' },
     },
     async nightSelect(ctx) {
       const selectId = Number(ctx.requestValue.id);
+      if (!Number.isFinite(selectId) || selectId === ctx.getPlayId()) return false;
+      const myRules = String((await ctx.getPlayer('rulesJS')) ?? '');
+      const lastProt = myRules.match(/SMLTOWN\.temp\.protected\s*=\s*(\d+)/);
+      if (lastProt && Number(lastProt[1]) === selectId) return false;
+      const player = await ctx.getPlayer(['name', 'status', 'admin'], selectId);
+      if (!player || Number(player.status) <= 0 || Number(player.admin) === -1 || Number(player.admin) === 9) return false;
       await ctx.setPlayer({ rulesJS: `SMLTOWN.temp.protected=${selectId}` });
-      const player = await ctx.getPlayer(['name'], selectId);
       await ctx.setPlayer({ status: 2 }, selectId);
       return `${player?.name ?? ''} was protected.`;
     },
@@ -125,6 +130,11 @@ SMLTOWN.Action.night.select = function (selectedId) {
     async nightSelect(ctx) {
       const id1 = Number(ctx.requestValue.id1);
       const id2 = Number(ctx.requestValue.id2);
+      if (!Number.isFinite(id1) || !Number.isFinite(id2) || id1 === id2) return false;
+      const p1 = await ctx.getPlayer(['status', 'admin'], id1);
+      const p2 = await ctx.getPlayer(['status', 'admin'], id2);
+      if (!p1 || !p2 || Number(p1.status) <= 0 || Number(p2.status) <= 0) return false;
+      if (Number(p1.admin) === -1 || Number(p1.admin) === 9 || Number(p2.admin) === -1 || Number(p2.admin) === 9) return false;
       const apply = async (me: number, to: number) => {
         const toName = await ctx.getPlayerName(to);
         const text = await ctx.getText();
@@ -149,10 +159,12 @@ SMLTOWN.Action.night.select = function (selectedId) {
       const p1 = await ctx.getPlayer(['name', 'status'], lovers[0]);
       const p2 = await ctx.getPlayer(['name', 'status'], lovers[1]);
       if (!p1 || !p2) return;
-      if (Number(p1.status) !== Number(p2.status)) {
+      const alive1 = Number(p1.status) > 0;
+      const alive2 = Number(p2.status) > 0;
+      if (alive1 !== alive2) {
         const text = await ctx.getText();
         const suicide = text.suicide ?? '';
-        if (Number(p1.status) > Number(p2.status)) {
+        if (alive1) {
           await ctx.setPlayer({ status: -1 }, lovers[0]);
           await ctx.setMessage(`${p1.name} ${suicide} ${p2.name}`);
         } else {
@@ -201,13 +213,16 @@ SMLTOWN.Action.night.unselect = function () {
     key: 'werewolf_classic_hunter',
     max: 1,
     text: {
-      en: { name: 'hunter', rules: 'shoot someone before die', shoot: 'You are in danger! Shot fast to defend you!' },
+      en: { name: 'hunter', rules: 'shoot someone before die', shoot: 'You are in danger! Shoot fast to defend yourself!' },
       es: { name: 'cazador', rules: 'dispara a alguien antes de morir', shoot: 'Dispara a alguien antes de morir!' },
     },
     async nightSelect(ctx) {
       const selectId = Number(ctx.requestValue.id);
+      if (!Number.isFinite(selectId)) return false;
+      const target = await ctx.getPlayer(['name', 'status', 'admin'], selectId);
+      if (!target || Number(target.status) <= 0 || Number(target.admin) === -1 || Number(target.admin) === 9) return false;
       await ctx.kill(selectId);
-      const name = await ctx.getPlayerName(selectId);
+      const name = String(target.name ?? '');
       const me = await ctx.getPlayerName();
       await ctx.setMessage(`player ${name} was killed by ${me}, the hunter`);
       await ctx.setPlayer({ status: -1 });
@@ -232,7 +247,9 @@ SMLTOWN.Action.night.select = function (selectedId) { SMLTOWN.Server.request.nig
     },
     async nightSelect(ctx) {
       const selectId = Number(ctx.requestValue.id);
-      const player = await ctx.getPlayer(['name', 'card'], selectId);
+      if (!Number.isFinite(selectId) || selectId === ctx.getPlayId()) return false;
+      const player = await ctx.getPlayer(['name', 'card', 'admin'], selectId);
+      if (!player || Number(player.admin) === -1 || Number(player.admin) === 9) return false;
       const name = String(player?.name ?? '');
       const parts = String(player?.card ?? '').split('_');
       const cardName = parts[parts.length - 1] ?? '';
@@ -265,6 +282,9 @@ SMLTOWN.Action.night.select = function (selectedId) { SMLTOWN.Server.request.nig
     },
     async nightSelect(ctx) {
       const selectId = Number(ctx.requestValue.id);
+      if (!Number.isFinite(selectId) || selectId === ctx.getPlayId()) return false;
+      const target = await ctx.getPlayer(['status', 'admin'], selectId);
+      if (!target || Number(target.status) <= 0 || Number(target.admin) === -1 || Number(target.admin) === 9) return false;
       await ctx.setPlayer({ sel: selectId });
       const wolves = await ctx.getPlayersCard('werewolf', true);
       for (const w of wolves) {
@@ -308,17 +328,26 @@ SMLTOWN.Action.night.unselect = function () { return false; };
     async nightSelect(ctx) {
       const saveId = ctx.requestValue.save !== null && ctx.requestValue.save !== undefined ? Number(ctx.requestValue.save) : null;
       const killId = ctx.requestValue.kill !== null && ctx.requestValue.kill !== undefined ? Number(ctx.requestValue.kill) : null;
+      const myRules = String((await ctx.getPlayer('rulesJS')) ?? '');
+      const usedSave = /SMLTOWN\.temp\.witchUsedSave\s*=\s*true/.test(myRules);
+      const usedKill = /SMLTOWN\.temp\.witchUsedKill\s*=\s*true/.test(myRules);
       const text = await ctx.getText();
       let res = '';
-      if (saveId !== null && Number.isFinite(saveId)) {
-        await ctx.setPlayer({ status: 1 }, saveId);
-        await ctx.addPlayerRulesJS('SMLTOWN.temp.witchUsedSave=true');
-        res += `${await ctx.getPlayerName(saveId)} ${text.wasSaved ?? ''}.`;
+      if (saveId !== null && Number.isFinite(saveId) && !usedSave) {
+        const target = await ctx.getPlayer(['name', 'status'], saveId);
+        if (target && Number(target.status) === 0) {
+          await ctx.setPlayer({ status: 1 }, saveId);
+          await ctx.addPlayerRulesJS('SMLTOWN.temp.witchUsedSave=true');
+          res += `${target.name ?? ''} ${text.wasSaved ?? ''}.`;
+        }
       }
-      if (killId !== null && Number.isFinite(killId)) {
-        await ctx.kill(killId);
-        await ctx.addPlayerRulesJS('SMLTOWN.temp.witchUsedKill=true');
-        res += `${await ctx.getPlayerName(killId)} ${text.wasKilled ?? ''}.`;
+      if (killId !== null && Number.isFinite(killId) && !usedKill) {
+        const target = await ctx.getPlayer(['name', 'status', 'admin'], killId);
+        if (target && Number(target.status) > 0 && Number(target.admin) !== -1 && Number(target.admin) !== 9) {
+          await ctx.kill(killId);
+          await ctx.addPlayerRulesJS('SMLTOWN.temp.witchUsedKill=true');
+          res += `${target.name ?? ''} ${text.wasKilled ?? ''}.`;
+        }
       }
       return res + (text.goesSleep ?? '');
     },

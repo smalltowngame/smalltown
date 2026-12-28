@@ -74,7 +74,7 @@
             }
         };
 
-        xhttp.send("error=" + text);
+        xhttp.send("error=" + encodeURIComponent(text));
     }
 
     function smltown_errorEvents(div) {
@@ -91,7 +91,7 @@
         var errorMmessage = "; Error: " + msg + "\nurl: " + url + "\nline: " + line + extra + "; "
 
         //this workd for android
-        console.log(errorMmessage, "from", error.stack);
+        console.log(errorMmessage, "from", error && error.stack);
 
         smltown_error(errorMmessage, arguments.callee.caller);
         if (window.defaultError) {
@@ -101,7 +101,9 @@
 
     // Only Chrome & Opera have an error attribute on the event.
     window.addEventListener("error", function (e) {
-        console.log(e.error.message, "from", e.error.stack);
+        if (e && e.error) {
+            console.log(e.error.message, "from", e.error.stack);
+        }
     });
 
 })();

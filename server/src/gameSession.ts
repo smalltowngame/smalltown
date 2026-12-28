@@ -376,6 +376,7 @@ export class GameSession {
 
   async dispatch(action: string): Promise<string> {
     const allowedMethods = new Set([
+      'observeGame',
       'addUserInGame',
       'playGame',
       'deletePlayer',
@@ -1041,6 +1042,53 @@ export class GameSession {
   }
 
   // ==================== PUBLIC RPC ACTIONS ====================
+
+  async observeGame(): Promise<void> {
+    const userId = this.userId ?? '';
+    const selectRows = await query<RowDataPacket>(
+      `SELECT password,
+         (SELECT id FROM smltown_plays WHERE userId = ? AND gameId = ?) AS playId
+       FROM smltown_games WHERE id = ?`,
+      [userId, this.gameId, this.gameId]
+    );
+    const select = selectRows[0];
+    if (!select) {
+      return;
+    }
+
+    if (select.password !== null && select.password !== undefined && !this.session[`game${this.gameId}`]) {
+      const provided = this.requestValue.password;
+      if (provided === undefined || provided === null) {
+        this.output.push('SMLTOWN.Game.askPassword();');
+        return;
+      }
+      if (String(select.password) !== String(provided)) {
+        this.output.push("SMLTOWN.Game.askPassword('wrong passord');");
+        return;
+      }
+    }
+
+    const existingPlayId = select.playId !== null && select.playId !== undefined ? Number(select.playId) : null;
+    if (existingPlayId !== null) {
+      this.playId = existingPlayId;
+    }
+
+    const gameInfo = await this.getGameInfo(existingPlayId);
+    if (existingPlayId === null && gameInfo && typeof gameInfo === 'object') {
+      delete (gameInfo as Record<string, unknown>).password;
+    }
+
+    const payload: Record<string, unknown> = {
+      type: 'update',
+      gameId: this.gameId,
+      players: await this.getInfoPlayers(null, existingPlayId),
+      game: gameInfo,
+    };
+    if (existingPlayId !== null) {
+      payload.user = await this.getUserInfo(existingPlayId);
+    }
+    this.output.push(`|${JSON.stringify(payload)}`);
+  }
 
   async addUserInGame(): Promise<void> {
     if (this.userId && this.userId !== 'null') {

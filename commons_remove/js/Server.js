@@ -23,6 +23,7 @@ SMLTOWN.Server = {
 
         //ajax only
         if (!SMLTOWN.config.websocket_server) {
+            SMLTOWN.Server.connectionMode = "ajax";
             SMLTOWN.Server.startAjaxConnection();
             $(".smltown_allowWebsocket").text("NOT");
             $this.connected();
@@ -31,11 +32,16 @@ SMLTOWN.Server = {
 
         SMLTOWN.Server.websocketConnection(function (done) {
             if (!done) {
+                SMLTOWN.Server.connectionMode = "ajax";
                 SMLTOWN.Server.startAjaxConnection();
                 $(".smltown_allowWebsocket").text("NOT");
             } else {
                 console.log("websocket connected");
                 SMLTOWN.Server.websocket = true;
+                SMLTOWN.Server.connectionMode = "websocket";
+            }
+            if (SMLTOWN.Games && SMLTOWN.Games.updateConnectionBadge) {
+                SMLTOWN.Games.updateConnectionBadge();
             }
             $this.connected();
         });
@@ -52,24 +58,31 @@ SMLTOWN.Server = {
 //        return;
         // WEBSOCKET
 
-        var onlyAjax = localStorage.getItem("onlyAjax");
-        if (onlyAjax) {
-            if (onlyAjax > (new Date()).getTime()) {
+        var onlyAjaxRaw = localStorage.getItem("onlyAjax");
+        if (onlyAjaxRaw) {
+            var onlyAjaxUntil = Number(onlyAjaxRaw);
+            var now = (new Date()).getTime();
+            var maxCooldown = 30000;
+            // Self-heal legacy 10-hour timestamps or expired cooldowns
+            if (!onlyAjaxUntil || onlyAjaxUntil <= now || (onlyAjaxUntil - now) > maxCooldown) {
+                localStorage.removeItem("onlyAjax");
+            } else {
                 callback(false);
                 return;
-            } else {
-                localStorage.removeItem("onlyAjax");
             }
         }
 
         var domain = location.host.split(":")[0];
         var path = location.pathname;
-        var wsUri = "ws://" + domain + ":9000" + path + "smltown_websocket.php";
+        var wsUri = location.protocol === "https:"
+            ? "wss://" + location.host + path + "smltown_websocket.php"
+            : "ws://" + domain + ":9000" + path + "smltown_websocket.php";
         console.log("connecting to: " + wsUri);
         try {
             var websocket = new WebSocket(wsUri);
             websocket.onopen = function (ev) {
                 console.log("WEBSOCKET open");
+                localStorage.removeItem("onlyAjax");
                 $this.startTime = new Date().getTime();
 
                 //w8 10 secs. to check if connection persist. prevent infinite looping
@@ -78,7 +91,7 @@ SMLTOWN.Server = {
                 }, 10000); //10 secs.
 
                 //SMLTOWN.Message.setLog("websocket connected");
-                $this.request ? null : this.request = {};
+                $this.request ? null : $this.request = {};
                 $this.request.send = function (obj, over, callback, message, time) {
                     SMLTOWN.Load.lastCall = obj;
                     if (!over) {
@@ -252,7 +265,7 @@ SMLTOWN.Server = {
     startAjaxConnection: function () { //1st connection
         var $this = this;
         console.log("start ajax connection");
-        localStorage.setItem("onlyAjax", (new Date()).getTime() + 36000000); //10 hours        
+        localStorage.setItem("onlyAjax", (new Date()).getTime() + 30000); //30 seconds retry cooldown
         this.url = SMLTOWN.path + "smltown_ajax.php";
 
         //w8 10 secs. to check if connection persist. prevent infinite looping
@@ -305,8 +318,6 @@ SMLTOWN.Server = {
     //from server
     parseResponse: function (string) {
 //        console.log(string)
-        string = unescape(encodeURIComponent(string)); //decode backslashes special chars
-
         var array = string.split("|");
         for (var i = 0; i < array.length; i++) {
             var json = array[i];
@@ -419,7 +430,7 @@ SMLTOWN.Server = {
             file = url;
         }
 
-        var req = this.ajaxReq;
+        var req = new XMLHttpRequest();
         req.open("POST", file, true);
         req.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
         var json = JSON.stringify(request);

@@ -78,6 +78,9 @@ SMLTOWN.Time = {
     ,
     sunPath: function () {
         var _this = this;
+        if (!this.dayTime || isNaN(this.dayTime) || this.dayTime <= 0) {
+            return;
+        }
         var update = this.dayTime / 16 * 1000;
 
         var sunDiv = $("#smltown_sun");

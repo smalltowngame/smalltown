@@ -25,7 +25,13 @@
                 Action: {},
                 Server: {},
                 user: {},
-                lang: (navigator.language || navigator.userLanguage).split("-")[0],
+                lang: (function () {
+                    var saved = null;
+                    try { saved = localStorage.getItem("smltown_lang"); } catch (e) {}
+                    var detected = (navigator.language || navigator.userLanguage || "en").split("-")[0].toLowerCase();
+                    var chosen = saved || detected;
+                    return (chosen === "es" || chosen === "en") ? chosen : "en";
+                })(),
                 Load: {},
                 Local: {},
                 players: {},
@@ -134,8 +140,8 @@
                             }
 
                             SMLTOWN.user.name = SMLTOWN.Util.getLocalStorage("smltown_userName");
+                            document.documentElement.lang = SMLTOWN.lang;
                             SMLTOWN.Transform.windowResize();
-                            $("#smltown_footer").append("<i id='smltown_connectionCheck'>This server <span class='allowWebsocket'></span> allows websocket connection.</i>");
                             SMLTOWN.Server.handleConnection();
                             //detect android
                             var ua = navigator.userAgent.toLowerCase();

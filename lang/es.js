@@ -347,4 +347,66 @@ var lang = {
     shareThisError: "Por favor comunícanos este error en nuestra página web 'sml.town', gracias."
     ,
     lookingGames: "buscando partidas.."
+    ,
+    appTagline: "Juego de cartas de Hombre Lobo para jugar en tiempo real con amigos"
+    ,
+    roomInputLabel: "Nombre de la sala"
+    ,
+    roomNameHint: "Escribe el nombre de una sala (mín. 3 letras) para buscar partidas existentes o crear una nueva."
+    ,
+    roomHintTooShort: "Escribe al menos 3 letras para buscar o crear una sala."
+    ,
+    roomHintSearching: "Comprobando si el nombre está disponible..."
+    ,
+    roomHintAvailable: "¡Nombre disponible! Pulsa Crear partida (o Enter)."
+    ,
+    roomHintExists: "Ya existe una partida con ese nombre. Selecciónala abajo para entrar."
+    ,
+    emptyTitle: "Aún no hay partidas activas"
+    ,
+    emptyIntro: "Crea tu primera sala en segundos e invita a tu grupo (mínimo 4 jugadores, o prueba solo con bots)."
+    ,
+    howToTitle: "Cómo empezar"
+    ,
+    howToStep1: "Escribe un nombre arriba (3 o más letras) y pulsa Crear partida."
+    ,
+    howToStep2: "Comparte el enlace de la sala para que entren desde el móvil o navegador."
+    ,
+    howToStep3: "Abre el menú Master para elegir cartas, repartir y empezar la noche."
+    ,
+    rolesTitle: "Roles disponibles"
+    ,
+    roleWerewolf: "Hombre-lobo — elimina a una víctima cada noche."
+    ,
+    roleSeer: "Adivino — descubre si alguien es hombre-lobo."
+    ,
+    roleWitch: "Bruja — una poción de vida y otra de veneno."
+    ,
+    roleAngel: "Ángel Guardián — protege a un jugador cada noche."
+    ,
+    roleCupid: "Cupido — enamora a dos jugadores hasta la muerte."
+    ,
+    roleHunter: "Cazador — dispara a alguien antes de morir."
+    ,
+    roleGirl: "Niña — si la atacan los lobos, se convierte."
+    ,
+    roleVillager: "Aldeano — debate y vota durante el día."
+    ,
+    quickCreate: "Crear sala de prueba rápida"
+    ,
+    noSearchMatches: "No hay salas con ese nombre. Pulsa Crear partida para abrirla."
+    ,
+    connWebsocket: ""
+    ,
+    connAjax: "Alternativo (AJAX)"
+    ,
+    connConnecting: "Conectando..."
+    ,
+    playersLabel: "jugadores"
+    ,
+    adminLabel: "anfitrión"
+    ,
+    gameStartedLabel: "en curso"
+    ,
+    langSwitchLabel: "Idioma"
 };

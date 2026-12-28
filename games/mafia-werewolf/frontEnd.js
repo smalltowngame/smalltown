@@ -282,28 +282,34 @@ SMLTOWN.Message.showMessage = function(text, action) {
 
 //FROM SMLTOWN.Message.setMessage() (custom message functions FROM SERVER)
 SMLTOWN.Message.votations = function(json) {
-    var res = killsMessage(json, false)
+    var res = killsMessage(json, false);
+    if (!res) {
+        return "";
+    }
     var card = "";
-    if (res) {
+    if (res[1] && res[1].length > 0) {
         var url = SMLTOWN.Add.getCardUrl(res[1][0]);
         if (url) {
             card = "<img src='" + url + "'/>";
         }
     }
 
-    return card + "<div class='smltown_imageText'>" + res[0] + "<div>" + SMLTOWN.Message.translate("GettingDark");
+    return card + "<div class='smltown_imageText'>" + res[0] + "</div>" + SMLTOWN.Message.translate("GettingDark");
 };
 
 SMLTOWN.Message.kills = function(json) {
     var res = killsMessage(json, true);
+    if (!res) {
+        return "";
+    }
     var card = "";
-    if (res) {
+    if (res[1] && res[1].length > 0) {
         var url = SMLTOWN.Add.getCardUrl(res[1][0]);
         if (url) {
             card = "<img src='" + url + "'/>";
         }
     }
-    return card + "<div class='smltown_imageText'>" + res[0] + "<div>";
+    return card + "<div class='smltown_imageText'>" + res[0] + "</div>";
 };
 
 function killsMessage(json, night) {
@@ -326,9 +332,9 @@ function killsMessage(json, night) {
         if (sel) {
             sleepText += "<tr>"
             var id = plays[i].id;
-            //console.log(SMLTOWN.players[id].name)
-            var nameSel = SMLTOWN.players[sel].name;
-            sleepText += "<td class='id" + id + "'>" + SMLTOWN.players[id].name + "</td>"
+            var voterName = SMLTOWN.players[id] ? SMLTOWN.players[id].name : id;
+            var nameSel = SMLTOWN.players[sel] ? SMLTOWN.players[sel].name : sel;
+            sleepText += "<td class='id" + id + "'>" + voterName + "</td>"
                     + " <td> ⚔ </td> "
                     + "<td class='id" + sel + "'>" + nameSel + "</td>";
             sleepText += "</tr>";

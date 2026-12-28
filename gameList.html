@@ -1,84 +1,117 @@
-
 <script>
     localStorage.setItem("gameId", null);
 </script>
 
-<div id="smltown_body">
+<div id="smltown_body" class="smltown_lobby">
+    <header id="smltown_lobbyHeader">
+        <div class="smltown_brand">
+            <h1 class="smltown_logoHeading">
+                <img class="smltown_logoImg" src="static/img/site_logo.png" alt="Small Town" width="300" height="86">
+            </h1>
+            <p class="smltown_tagline" data-i18n="appTagline"></p>
+        </div>
+        <div class="smltown_lobbyMeta">
+            <span id="smltown_connectionBadge" class="smltown_badge" aria-live="polite"></span>
+            <span id="smltown_statsText" class="smltown_stats"></span>
+            <div class="smltown_langSwitch" role="group" aria-label="Language">
+                <button type="button" class="smltown_langBtn" data-lang="es">ES</button>
+                <button type="button" class="smltown_langBtn" data-lang="en">EN</button>
+            </div>
+        </div>
+    </header>
 
-    <div id="smltown_content">
+    <main id="smltown_content">
         <div id="smltown_title">
-            <table id='smltown_createGame' style="display: none">
-                <td id='smltown_nameGame'>
-                    <input type='text'>
-                </td>
-                <td id='smltown_newGame' class='smltown_button smltown_disable'>
-                    <div>createGame</div>
-                </td>
-            </table>
+            <form id="smltown_createGame" novalidate>
+                <label class="smltown_visuallyHidden" for="smltown_gameNameInput" data-i18n="roomInputLabel"></label>
+                <div class="smltown_searchRow">
+                    <div id="smltown_nameGame">
+                        <input id="smltown_gameNameInput" type="text" autocomplete="off" maxlength="40" aria-describedby="smltown_nameHint">
+                    </div>
+                    <button id="smltown_newGame" type="submit" class="smltown_button smltown_disable" aria-disabled="true">
+                        <span data-i18n="createGame"></span>
+                    </button>
+                </div>
+                <p id="smltown_nameHint" class="smltown_nameHint" aria-live="polite" data-i18n="roomNameHint"></p>
+            </form>
         </div>
 
         <div id="smltown_gamesWrapper">
             <div id="smltown_games"></div>
 
-            <!--http://ryanfait.com/sticky-footer/-->
+            <section id="smltown_emptyState" class="smltown_onboarding" aria-labelledby="smltown_emptyTitle">
+                <div class="smltown_onboardingTop">
+                    <div>
+                        <h2 id="smltown_emptyTitle" data-i18n="emptyTitle"></h2>
+                        <p class="smltown_emptyIntro" data-i18n="emptyIntro"></p>
+                    </div>
+                    <button type="button" id="smltown_quickCreateBtn" class="smltown_primaryBtn" data-i18n="quickCreate"></button>
+                </div>
+
+                <div class="smltown_onboardingGrid">
+                    <div class="smltown_infoPanel">
+                        <h3 data-i18n="howToTitle"></h3>
+                        <ol class="smltown_steps">
+                            <li data-i18n="howToStep1"></li>
+                            <li data-i18n="howToStep2"></li>
+                            <li data-i18n="howToStep3"></li>
+                        </ol>
+                    </div>
+
+                    <div class="smltown_infoPanel">
+                        <h3 data-i18n="rolesTitle"></h3>
+                        <ul class="smltown_roles">
+                            <li data-i18n="roleWerewolf"></li>
+                            <li data-i18n="roleSeer"></li>
+                            <li data-i18n="roleWitch"></li>
+                            <li data-i18n="roleAngel"></li>
+                            <li data-i18n="roleCupid"></li>
+                            <li data-i18n="roleHunter"></li>
+                            <li data-i18n="roleGirl"></li>
+                            <li data-i18n="roleVillager"></li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <p id="smltown_searchEmpty" class="smltown_searchEmpty" hidden data-i18n="noSearchMatches"></p>
+
             <div id="smltown_footer">
                 <div id="smltown_loadingGames"></div>
-                <br/>
-                <p style="float: left">
-                    <span id="smltown_currentVersion"></span>
-                </p>
-                <div class="smltown_log" style="position:absolute; z-index:99"></div>
+                <p class="smltown_version"><span id="smltown_currentVersion"></span></p>
+                <div class="smltown_log"></div>
                 <div class="smltown_errorLog"></div>
-
-                <!--forum link: less option NOW is better-->
-                <!--<a id="smltown_forumLink" href="http://sml.town/forum"><p>FORUM</p></a>-->
-
-                <!-- Your like button code -->
-                <!--<div class="fb-like" href="https://apps.facebook.com/smltown/" layout="box_count" action="like" show-faces="false" share="false" width="50"></div>-->
             </div>
-        </div>       
-    </div>
+        </div>
+    </main>
 
-    <div id="smltown_reload" class="smltown_button" onclick="SMLTOWN.Games.reloadList()">reload</div>
-
+    <footer id="smltown_lobbyFooter">
+        <button type="button" id="smltown_reload" class="smltown_button" data-i18n="reload"></button>
+    </footer>
 </div>
 
 <script>
     window.inGame = false;
     SMLTOWN.Server.stopPing();
 
-    $("#smltown_nameGame input").attr("placeholder", "🔍 " + SMLTOWN.Message.translate("gameName"));
-    SMLTOWN.Util.translateHTML();
-
-    //clean
     SMLTOWN.Game.info = {};
     SMLTOWN.players = {};
-    $("<p style='position: absolute; top: 0; right: 0; color: grey'>")
-            .html(lang["areActive"] + " " + SMLTOWN.config.activePlayers + lang["playersIn"] + SMLTOWN.config.activeGames + lang["games"])
-            .insertAfter("#smltown_title");
 
+    SMLTOWN.Games.applyLobbyTranslations();
+    SMLTOWN.Games.updateConnectionBadge();
     SMLTOWN.Load.gameList();
 
-    //game list events
-    $("#smltown_gamesWrapper").on("scrollBottom", function () {
+    $("#smltown_gamesWrapper").off("scrollBottom").on("scrollBottom", function () {
         SMLTOWN.Games.loadMore();
     });
 
-    //cookie
+    $("#smltown_reload").off("click.lobby").on("click.lobby", function () {
+        SMLTOWN.Games.reloadList();
+    });
+
     SMLTOWN.Util.setPersistentCookie("smltown_gameId", "");
 
-    //url message
     if (location.hash.split("?")[1]) {
         smltown_error(location.hash.split("?")[1]);
     }
-
-    //TUTORIAL?
-//    if ("todo" == localStorage.getItem("tutorial")) {
-//        SMLTOWN.Message.notify("_tutorialQuestion", function () {
-//            SMLTOWN.Help.tour();
-//        }, function () {
-//            localStorage.setItem("tutorial", "done");
-//        });
-//    }
-
 </script>

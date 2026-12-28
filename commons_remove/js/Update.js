@@ -125,7 +125,7 @@ SMLTOWN.Update = {
 
         if (user.rulesJS) {
             console.log("rules = " + user.rulesJS);
-            if (!SMLTOWN.players.length) {
+            if (jQuery.isEmptyObject(SMLTOWN.players)) {
                 SMLTOWN.rules = user.rulesJS;
             } else {
                 eval(user.rulesJS); //like a cupid lover
@@ -306,7 +306,7 @@ SMLTOWN.Update = {
             }
 
             if (!player.name) {
-                var nameSpan = $(div).find(".name");
+                var nameSpan = $(div).find(".smltown_name");
                 var refer = "unnamed";
                 if (player.admin == -2) {
                     refer = "bot";
@@ -353,7 +353,7 @@ SMLTOWN.Update = {
                         e.preventDefault();
 
                         SMLTOWN.Message.notify("_playGameQuestion", function () {
-                            $(this).off(".spectator");
+                            $("#" + SMLTOWN.user.id).off(".spectator");
                             $("#" + SMLTOWN.user.id + " .smltown_spectatorText").remove();
                             SMLTOWN.Server.request.playGame();
                         }, true);
@@ -413,7 +413,9 @@ SMLTOWN.Update = {
                 //}
             } else if ("" === player.sel && player.admin > -1) {
 //                player.div.find(".smltown_waitingPlayer").text("⌛");
-                div.find(".smltown_waitingPlayer").show();
+                if (player.div) {
+                    player.div.find(".smltown_waitingPlayer").show();
+                }
             }
         }
 
@@ -622,8 +624,8 @@ SMLTOWN.Update = {
 
         for (var id in SMLTOWN.players) {
             var card = SMLTOWN.players[id].card;
-            if (card) {
-                SMLTOWN.Add.backgroundCard(div.find(".smltown_extra"), card);
+            if (card && SMLTOWN.players[id].div) {
+                SMLTOWN.Add.backgroundCard(SMLTOWN.players[id].div.find(".smltown_extra"), card);
             }
         }
     }

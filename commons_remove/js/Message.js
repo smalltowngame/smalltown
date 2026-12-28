@@ -52,7 +52,7 @@ SMLTOWN.Message = {
                 + "<input type='submit' value='Ok'>"
                 + "<div class='smltown_button smltown_cancel'>Cancel</div>"
                 + "<div class='smltown_log'></div>"
-                + "</form><div>");
+                + "</form></div>");
 
         if (log) {
             $("#smltown_dialog .smltown_log").html(log);
@@ -90,7 +90,7 @@ SMLTOWN.Message = {
                 + "</tr></table>"
                 + "</form>"
                 + "<div class='smltown_log'></div>"
-                + "<div>");
+                + "</div>");
 
         setTimeout(function () {
             $("#smltown_bottomDialog").addClass("display");
@@ -194,7 +194,10 @@ SMLTOWN.Message = {
         }
 
         if (false === text) {
-            okCallback();
+            if ("function" == typeof okCallback) {
+                okCallback();
+            }
+            return;
         }
 
         if ("_" == text[0]) {

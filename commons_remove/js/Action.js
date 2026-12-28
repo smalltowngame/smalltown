@@ -9,7 +9,7 @@ SMLTOWN.Action = {
             return;
         }
 
-        if (undefined == typeof message) {
+        if (typeof message === "undefined") {
             $("#smltown_filter").removeClass("smltown_sleep");
             SMLTOWN.user.sleeping = false;
         }
@@ -93,7 +93,7 @@ SMLTOWN.Action = {
     playerSelect: function(id) {
 
         var player = SMLTOWN.players[id];
-        if (!SMLTOWN.Game.info.status && SMLTOWN.Game.info.status > 4) { //out of game
+        if (!SMLTOWN.Game.info.status || SMLTOWN.Game.info.status > 4) { //out of game
             return;
         } else if (SMLTOWN.user.admin < 0) {
 //            if (id != SMLTOWN.user.id) {

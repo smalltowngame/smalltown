@@ -6,8 +6,32 @@ interface Env {
 }
 
 const TURNS = ['start', 'night', 'preDay', 'day', 'postDay'] as const;
+const ACTIVE_GAME_WINDOW_SECONDS = 3600; // 1 hour of real gameplay/config activity
+const ACTIVITY_ACTIONS = new Set([
+  'startGame',
+  'restartGame',
+  'chat',
+  'nightChat',
+  'selectPlayer',
+  'unSelectPlayer',
+  'nightSelect',
+  'nightUnselect',
+  'messageReceived',
+  'endTurn',
+  'openVotingEnd',
+  'saveCards',
+  'setPublicGameRule',
+  'setOpenVoting',
+  'setEndTurnRule',
+  'setDayTime',
+  'setPassword',
+  'becomeAdmin',
+  'playGame',
+  'spectatorMode',
+  'setName',
+]);
 const ALLOWED_PLAY_COLS = new Set(['id', 'userId', 'gameId', 'admin', 'card', 'rulesPHP', 'rulesJS', 'status', 'sel', 'message', 'social', 'reply', 'name', 'picture', 'type', 'socialId']);
-const ALLOWED_GAME_COLS = new Set(['id', 'name', 'password', 'type', 'status', 'cards', 'night', 'timeStart', 'time', 'dayTime', 'openVoting', 'endTurn', 'players', 'ISO', 'lastConnection', 'public']);
+const ALLOWED_GAME_COLS = new Set(['id', 'name', 'password', 'type', 'status', 'cards', 'night', 'timeStart', 'time', 'dayTime', 'openVoting', 'endTurn', 'players', 'ISO', 'lastConnection', 'createdAt', 'public']);
 
 const ALLOWED_ORIGINS = new Set([
   'https://smltown.pages.dev',
@@ -130,7 +154,7 @@ async function createGame(db: D1Database, obj: Record<string, unknown> | null, f
   const ISO = obj?.ISO ? String(obj.ISO) : '';
 
   if (forcedId !== undefined) {
-    await db.prepare('INSERT OR IGNORE INTO smltown_games (id, name, cards, ISO, lastConnection) VALUES (?, ?, ?, ?, unixepoch())')
+    await db.prepare('INSERT OR IGNORE INTO smltown_games (id, name, cards, ISO, lastConnection, createdAt) VALUES (?, ?, ?, ?, unixepoch(), unixepoch())')
       .bind(forcedId, name, defaultCards, ISO).run();
     return forcedId;
   }
@@ -141,7 +165,7 @@ async function createGame(db: D1Database, obj: Record<string, unknown> | null, f
     if (Number(cnt?.count ?? 0) > 0) return -1;
     return Number(ex.id);
   }
-  const ins = await db.prepare('INSERT INTO smltown_games (name, cards, ISO, lastConnection) VALUES (?, ?, ?, unixepoch())')
+  const ins = await db.prepare('INSERT INTO smltown_games (name, cards, ISO, lastConnection, createdAt) VALUES (?, ?, ?, unixepoch(), unixepoch())')
     .bind(name, defaultCards, ISO).run();
   return Number(ins.meta.last_row_id);
 }
@@ -159,19 +183,35 @@ async function getGamesInfo(db: D1Database, obj: Record<string, unknown>) {
   const params: unknown[] = [userId, userId, userId];
   let sql = `SELECT id, name, status, public, dayTime, openVoting, endTurn,
       datetime(lastConnection, 'unixepoch') AS lastConnection,
+      lastConnection AS lastConnectionTs,
+      datetime(createdAt, 'unixepoch') AS createdAt,
+      createdAt AS createdAtTs,
       CASE WHEN password IS NOT NULL THEN 1 END AS password,
       (SELECT name FROM smltown_players WHERE id = (SELECT userId FROM smltown_plays WHERE gameId = smltown_games.id AND admin = 1 LIMIT 1) LIMIT 1) AS admin,
       (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id) AS players,
+      (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND admin = -2) AS bots,
+      (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND admin = -1) AS spectators,
+      (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND status > 0 AND admin != -1) AS alivePlayers,
       (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ?) AS playing,
       (SELECT message FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ? LIMIT 1) AS message,
       (SELECT count(*) FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ? AND admin = 1) AS own
     FROM smltown_games WHERE 1=1`;
 
   if (name) {
-    sql += ' AND LOWER(name) LIKE ?';
+    sql += ' AND LOWER(name) = ?';
     params.push(name.toLowerCase());
+  } else {
+    sql += ` AND (
+      EXISTS (SELECT 1 FROM smltown_plays WHERE gameId = smltown_games.id AND userId = ?)
+      OR (
+        COALESCE(public, 1) = 1
+        AND lastConnection > unixepoch() - ${ACTIVE_GAME_WINDOW_SECONDS}
+        AND EXISTS (SELECT 1 FROM smltown_plays WHERE gameId = smltown_games.id AND admin != -2)
+      )
+    )`;
+    params.push(userId);
   }
-  sql += ` ORDER BY playing DESC, message DESC, status LIMIT 15 OFFSET ${offset}`;
+  sql += ` ORDER BY playing DESC, message DESC, status, lastConnection DESC LIMIT 15 OFFSET ${offset}`;
 
   const res = await db.prepare(sql).bind(...params).all();
   return res.results ?? [];
@@ -320,11 +360,18 @@ class D1GameSession {
 
   async getGameInfo(playId: number | null = null, select?: string | string[] | null) {
     let sql = 'SELECT ';
-    if (select) sql += safeCols(select, ALLOWED_GAME_COLS);
-    else {
-      sql += "id, name, password, type, timeStart, time, public, datetime(lastConnection, 'unixepoch') AS lastConnection, dayTime, openVoting, endTurn, cards, status";
+    if (select) {
+      const list = Array.isArray(select) ? select : [select];
+      const cols = list
+        .filter((c) => ALLOWED_GAME_COLS.has(c))
+        .map((c) => (c === 'password' ? 'CASE WHEN password IS NOT NULL THEN 1 ELSE NULL END AS password' : c));
+      sql += cols.length > 0 ? cols.join(', ') : 'id';
+    } else {
+      sql += "id, name, CASE WHEN password IS NOT NULL THEN 1 ELSE NULL END AS password, type, timeStart, time, public, datetime(lastConnection, 'unixepoch') AS lastConnection, dayTime, openVoting, endTurn, cards, status";
       if (playId !== null) {
-        sql += `, CASE WHEN (SELECT card FROM smltown_plays WHERE id = ${Number(playId)}) = night AND 0 = (SELECT count(*) FROM smltown_plays WHERE gameId = ${this.gameId} AND message > '') THEN night END AS night`;
+        sql += `, CASE WHEN (SELECT card FROM smltown_plays WHERE id = ${Number(playId)}) = night AND 0 = (SELECT count(*) FROM smltown_plays WHERE gameId = ${this.gameId} AND message > '') THEN night ELSE NULL END AS night`;
+      } else {
+        sql += ', NULL AS night';
       }
     }
     const row = await this.db.prepare(`${sql} FROM smltown_games WHERE id = ?`).bind(this.gameId).first<Record<string, unknown>>();
@@ -333,7 +380,7 @@ class D1GameSession {
     if (game.time !== null && game.time !== undefined && Number(game.time) !== 0) {
       game.time = Number(game.time) - Date.now() / 1000;
     }
-    return Object.fromEntries(Object.entries(game).filter(nullFilter));
+    return game;
   }
 
   async getRules(playId: number | null = null) {
@@ -427,7 +474,7 @@ class D1GameSession {
         return cardDef.text[lang] ?? cardDef.text.en ?? { name: cardDef.key, rules: '' };
       },
       async getPlayerName(targetId?: number) {
-        const r = await self.db.prepare('SELECT name FROM smltown_players WHERE id = (SELECT userId FROM smltown_plays WHERE id = ? LIMIT 1)').bind(targetId ?? pid).first<{ name: string }>();
+        const r = await self.db.prepare('SELECT name FROM smltown_players WHERE id = (SELECT userId FROM smltown_plays WHERE id = ? AND gameId = ? LIMIT 1)').bind(targetId ?? pid, self.gameId).first<{ name: string }>();
         return r?.name ? String(r.name) : '';
       },
       async getPlayers(wheres?: Record<string, unknown>, selects?: string | string[]) {
@@ -451,8 +498,8 @@ class D1GameSession {
         const target = targetId ?? pid;
         const cols = selects ? safeCols(selects, ALLOWED_PLAY_COLS) : 'name, admin, card, rulesJS, rulesPHP, status, sel, message';
         const row = await self.db
-          .prepare(`SELECT smltown_plays.id, ${cols} FROM smltown_plays LEFT OUTER JOIN smltown_players ON smltown_plays.userId = smltown_players.id WHERE smltown_plays.id = ?`)
-          .bind(target)
+          .prepare(`SELECT smltown_plays.id, ${cols} FROM smltown_plays LEFT OUTER JOIN smltown_players ON smltown_plays.userId = smltown_players.id WHERE smltown_plays.id = ? AND smltown_plays.gameId = ?`)
+          .bind(target, self.gameId)
           .first<Record<string, unknown>>();
         if (!row) return null;
         return selects && !Array.isArray(selects) ? row[selects] : row;
@@ -490,7 +537,7 @@ class D1GameSession {
         await self.db.prepare('UPDATE smltown_plays SET rulesPHP = ? WHERE gameId = ? AND id = ?').bind(rules, self.gameId, targetId ?? pid).run();
       },
       async kill(targetId: number) {
-        await self.db.prepare('UPDATE smltown_plays SET status = 0 WHERE status < 2 AND id = ?').bind(targetId).run();
+        await self.db.prepare('UPDATE smltown_plays SET status = 0 WHERE status < 2 AND id = ? AND gameId = ?').bind(targetId, self.gameId).run();
       },
       async endGame() {
         await self.updatePlayers(null, ['status', 'card']);
@@ -551,7 +598,7 @@ class D1GameSession {
     if (status === TURNS.length) status = 1;
     else if (status > TURNS.length) return;
     await this.db.prepare('UPDATE smltown_games SET status = ?, night = NULL WHERE id = ?').bind(status, this.gameId).run();
-    await this.updateGame(null, 'status');
+    await this.updateGame(null, ['status', 'night']);
     if (await this.checkMessages()) await this.runTurn(TURNS[status], ini);
   }
 
@@ -604,7 +651,13 @@ class D1GameSession {
         }
       }
     } else if (name === 'preDay' || name === 'postDay') {
-      const plays = (await this.db.prepare('SELECT id, card FROM smltown_plays WHERE gameId = ?').bind(this.gameId).all()).results ?? [];
+      const PRIORITY: Record<string, number> = {
+        werewolf_classic_hunter: 0,
+        werewolf_classic_cupid: 1,
+        werewolf_classic_werewolf: 2,
+      };
+      const plays = ((await this.db.prepare('SELECT id, card FROM smltown_plays WHERE gameId = ?').bind(this.gameId).all()).results ?? [])
+        .sort((a, b) => (PRIORITY[String(a.card ?? '')] ?? 3) - (PRIORITY[String(b.card ?? '')] ?? 3));
       for (const p of plays) {
         const def = p.card ? MAFIA_WEREWOLF_CARDS[String(p.card)] : undefined;
         if (!def?.statusGameChange) continue;
@@ -659,15 +712,111 @@ class D1GameSession {
     if ((upd.meta.changes ?? 0) === 0) return;
     const players = (await this.db.prepare('SELECT sel FROM smltown_plays WHERE gameId = ? AND status > 0 AND admin != -2').bind(this.gameId).all()).results ?? [];
     const deadId = votations(players);
-    if (deadId !== null) await this.db.prepare('UPDATE smltown_plays SET status = 0 WHERE status < 2 AND id = ?').bind(deadId).run();
+    if (deadId !== null) await this.db.prepare('UPDATE smltown_plays SET status = 0 WHERE status < 2 AND id = ? AND gameId = ?').bind(deadId, this.gameId).run();
+    await this.updateGame(null, ['timeStart', 'time', 'night']);
     await this.saveMessage(`votations:${JSON.stringify(await this.getDying())}`);
+  }
+
+  async isAdmin(): Promise<boolean> {
+    if (!this.playId) return false;
+    const r = await this.db
+      .prepare('SELECT admin FROM smltown_plays WHERE id = ? AND gameId = ?')
+      .bind(this.playId, this.gameId)
+      .first<{ admin: number }>();
+    return Number(r?.admin ?? 0) === 1;
+  }
+
+  async dealCards(): Promise<boolean> {
+    await this.db.prepare('DELETE FROM smltown_plays WHERE gameId = ? AND admin = -2').bind(this.gameId).run();
+    await this.db.prepare("UPDATE smltown_plays SET status = 1, sel = NULL, rulesJS = '', rulesPHP = '', reply = '', message = NULL WHERE gameId = ? AND admin != -1").bind(this.gameId).run();
+    await this.db.prepare('UPDATE smltown_games SET status = 0, night = NULL, timeStart = NULL, time = NULL WHERE id = ?').bind(this.gameId).run();
+    const players = (await this.db.prepare('SELECT id FROM smltown_plays WHERE admin != -1 AND gameId = ?').bind(this.gameId).all()).results ?? [];
+    const g = await this.db.prepare('SELECT cards FROM smltown_games WHERE id = ?').bind(this.gameId).first<{ cards: string }>();
+    if (!g?.cards) {
+      this.output.push("SMLTOWN.Message.flash('_noCardsSelected')");
+      return false;
+    }
+    const parsed = JSON.parse(g.cards) as Record<string, number>;
+    const playingCards: Record<string, number> = { werewolf_classic_werewolf: 0, ...parsed };
+    const minCards: string[] = [];
+    const maxCards: string[] = [];
+    for (const [k, raw] of Object.entries(playingCards)) {
+      const def = MAFIA_WEREWOLF_CARDS[k];
+      if (!def) continue;
+      const n = Number(raw);
+      const min = n > 0 ? n : typeof def.min === 'function' ? def.min(players.length) : (def.min ?? 0);
+      const max = n > 0 ? n : def.max !== undefined ? (typeof def.max === 'function' ? def.max(players.length) : def.max) : min;
+      for (let i = 0; i < min; i++) minCards.push(k);
+      for (let i = 0; i < Math.max(0, max - min); i++) maxCards.push(k);
+    }
+    const shuffle = <T,>(a: T[]) => {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    const idxs = shuffle(players.map((_, i) => i));
+    const assigned = new Array<string>(players.length).fill('_villager');
+    let pos = 0;
+    for (const c of minCards) if (pos < idxs.length) assigned[idxs[pos++]] = c;
+    for (const c of shuffle(maxCards)) if (pos < idxs.length && randomInt(2) === 1) assigned[idxs[pos++]] = c;
+    for (let i = 0; i < players.length; i++) {
+      await this.db.prepare('UPDATE smltown_plays SET card = ? WHERE id = ? AND gameId = ?').bind(assigned[i], players[i].id, this.gameId).run();
+    }
+    return true;
   }
 
   async dispatch(action: string): Promise<string> {
     if (!this.validGame && action !== 'addUserInGame') return this.output.join('');
-    await this.touchGame();
+    // Verify playId ownership for actions scoped to an existing participant
+    if (this.playId !== undefined && action !== 'addUserInGame' && action !== 'observeGame') {
+      const ownRow = this.userId
+        ? await this.db.prepare('SELECT id FROM smltown_plays WHERE id = ? AND gameId = ? AND userId = ?').bind(this.playId, this.gameId, this.userId).first<{ id: number }>()
+        : await this.db.prepare('SELECT id FROM smltown_plays WHERE id = ? AND gameId = ?').bind(this.playId, this.gameId).first<{ id: number }>();
+      if (!ownRow) this.playId = undefined;
+    }
+    // Only real gameplay/config actions refresh lastConnection (entering, leaving, observing or polling do not).
+    if (ACTIVITY_ACTIONS.has(action)) {
+      await this.touchGame();
+    }
 
     switch (action) {
+      case 'observeGame': {
+        const g = await this.db
+          .prepare('SELECT password, (SELECT id FROM smltown_plays WHERE userId = ? AND gameId = ?) AS playId FROM smltown_games WHERE id = ?')
+          .bind(this.userId ?? '', this.gameId, this.gameId)
+          .first<{ password: string | null; playId: number | null }>();
+        if (!g) break;
+        if (g.password !== null && g.password !== undefined) {
+          if (this.requestValue.password === undefined || this.requestValue.password === null) {
+            this.output.push('SMLTOWN.Game.askPassword();');
+            break;
+          }
+          if (String(g.password) !== String(this.requestValue.password)) {
+            this.output.push("SMLTOWN.Game.askPassword('wrong password');");
+            break;
+          }
+        }
+        const existingPlayId = g.playId !== null && g.playId !== undefined ? Number(g.playId) : null;
+        if (existingPlayId !== null) this.playId = existingPlayId;
+        const gameInfo = await this.getGameInfo(existingPlayId);
+        if (existingPlayId === null && gameInfo && typeof gameInfo === 'object') {
+          delete (gameInfo as Record<string, unknown>).password;
+        }
+        const payload: Record<string, unknown> = {
+          type: 'update',
+          gameId: this.gameId,
+          cards: await this.getRules(existingPlayId),
+          players: await this.getInfoPlayers(null, existingPlayId),
+          game: gameInfo,
+        };
+        if (existingPlayId !== null) {
+          payload.user = await this.getUserInfo(existingPlayId);
+        }
+        this.output.push(`|${JSON.stringify(payload)}`);
+        break;
+      }
       case 'addUserInGame': {
         if (this.userId && this.userId !== 'null') {
           const ex = await this.db.prepare('SELECT count(*) AS count FROM smltown_players WHERE id = ?').bind(this.userId).first<{ count: number }>();
@@ -683,7 +832,7 @@ class D1GameSession {
             this.output.push('SMLTOWN.Game.askPassword();'); break;
           }
           if (String(g.password) !== String(this.requestValue.password)) {
-            this.output.push("SMLTOWN.Game.askPassword('wrong passord');"); break;
+            this.output.push("SMLTOWN.Game.askPassword('wrong password');"); break;
           }
         }
         await this.db.prepare('UPDATE smltown_players SET gameId = ?, lastConnection = unixepoch() WHERE id = ?').bind(this.gameId, this.userId).run();
@@ -770,96 +919,106 @@ class D1GameSession {
         break;
       }
       case 'startGame': {
-        const cRow = await this.db.prepare('SELECT count(*) AS count FROM smltown_plays WHERE gameId = ? AND status > -1').bind(this.gameId).first<{ count: number }>();
+        if (!(await this.isAdmin())) break;
+        const dealtRow = await this.db
+          .prepare("SELECT count(*) AS count FROM smltown_plays WHERE gameId = ? AND admin != -1 AND card IS NOT NULL AND card != ''")
+          .bind(this.gameId)
+          .first<{ count: number }>();
+        if (Number(dealtRow?.count ?? 0) === 0) {
+          const ok = await this.dealCards();
+          if (!ok) break;
+          await this.updateUsers(null, 'card');
+        }
+        await this.db.prepare('UPDATE smltown_plays SET status = 1 WHERE gameId = ? AND admin != -1 AND status IS NULL').bind(this.gameId).run();
+        const cRow = await this.db
+          .prepare('SELECT count(*) AS count FROM smltown_plays WHERE gameId = ? AND admin != -1 AND COALESCE(status, 1) > -1')
+          .bind(this.gameId)
+          .first<{ count: number }>();
         const count = Number(cRow?.count ?? 0);
         if (count < 4) {
-          await this.saveMessage('_botsAdded <br/> _gameWillStart');
           for (let i = count; i < 4; i++) {
             await this.db.prepare("INSERT INTO smltown_plays (gameId, userId, status, card, admin) VALUES (?, ?, 1, '_villager', -2)").bind(this.gameId, await getRandomUserId(this.db)).run();
           }
+          await this.saveMessage('_botsAdded <br/> _gameWillStart');
           await this.updatePlayers();
         } else {
           await this.saveMessage('gameWillStart');
         }
         await this.db.prepare("UPDATE smltown_games SET status = 1, night = '-100' WHERE id = ?").bind(this.gameId).run();
+        await this.updateGame(null, ['status', 'night']);
         await this.db.prepare("UPDATE smltown_plays SET message = '' WHERE message IS NULL AND gameId = ?").bind(this.gameId).run();
         break;
       }
       case 'restartGame': {
-        await this.db.prepare('DELETE FROM smltown_plays WHERE gameId = ? AND admin = -2').bind(this.gameId).run();
-        await this.db.prepare("UPDATE smltown_plays SET status = 1, sel = NULL, rulesJS = '', rulesPHP = '', reply = '', message = NULL WHERE gameId = ?").bind(this.gameId).run();
-        await this.db.prepare('UPDATE smltown_games SET status = 0, night = NULL, timeStart = NULL, time = NULL WHERE id = ?').bind(this.gameId).run();
-        const players = (await this.db.prepare('SELECT id FROM smltown_plays WHERE admin != -1 AND gameId = ?').bind(this.gameId).all()).results ?? [];
-        const g = await this.db.prepare('SELECT cards FROM smltown_games WHERE id = ?').bind(this.gameId).first<{ cards: string }>();
-        if (!g?.cards) { this.output.push("SMLTOWN.Message.flash('_noCardsSelected')"); break; }
-        const playingCards = JSON.parse(g.cards) as Record<string, number>;
-        const minCards: string[] = [];
-        const maxCards: string[] = [];
-        for (const [k, raw] of Object.entries(playingCards)) {
-          const def = MAFIA_WEREWOLF_CARDS[k];
-          if (!def) continue;
-          const n = Number(raw);
-          const min = n > 0 ? n : typeof def.min === 'function' ? def.min(players.length) : (def.min ?? 0);
-          const max = n > 0 ? n : def.max !== undefined ? (typeof def.max === 'function' ? def.max(players.length) : def.max) : min;
-          for (let i = 0; i < min; i++) minCards.push(k);
-          for (let i = 0; i < Math.max(0, max - min); i++) maxCards.push(k);
-        }
-        const shuffle = <T,>(a: T[]) => { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-        const idxs = shuffle(players.map((_, i) => i));
-        const assigned = new Array<string>(players.length).fill('_villager');
-        let pos = 0;
-        for (const c of minCards) if (pos < idxs.length) assigned[idxs[pos++]] = c;
-        for (const c of shuffle(maxCards)) if (pos < idxs.length && randomInt(2) === 1) assigned[idxs[pos++]] = c;
-        for (let i = 0; i < players.length; i++) {
-          await this.db.prepare('UPDATE smltown_plays SET card = ? WHERE id = ?').bind(assigned[i], players[i].id).run();
-        }
+        if (!(await this.isAdmin())) break;
+        const ok = await this.dealCards();
+        if (!ok) break;
         await this.updateUsers(null, 'card');
         await this.updatePlayers(null, ['status', 'sel']);
-        await this.updateGame(null, 'status');
+        await this.updateGame(null, ['status', 'night', 'timeStart', 'time']);
         break;
       }
       case 'endTurn':
-        if (this.playId) {
-          await this.db.prepare('UPDATE smltown_games SET time = 0 WHERE id = ? AND (SELECT admin FROM smltown_plays WHERE id = ?) = 1').bind(this.gameId, this.playId).run();
-          await this.updateGame(null, 'time');
+        if (await this.isAdmin()) {
+          const rule = await this.db.prepare('SELECT COALESCE(endTurn, 1) AS endTurn FROM smltown_games WHERE id = ?').bind(this.gameId).first<{ endTurn: number }>();
+          if (Number(rule?.endTurn ?? 1) === 1) {
+            await this.db.prepare('UPDATE smltown_games SET time = 0 WHERE id = ?').bind(this.gameId).run();
+            await this.townVotations();
+          }
         }
         break;
       case 'saveCards': {
-        const cards = typeof this.requestValue.cards === 'string' ? this.requestValue.cards : JSON.stringify(this.requestValue.cards ?? {});
-        await this.db.prepare('UPDATE smltown_games SET cards = ? WHERE id = ?').bind(cards, this.gameId).run();
+        if (!(await this.isAdmin())) break;
+        let rawCards: unknown = {};
+        if (typeof this.requestValue.cards === 'string') {
+          try { rawCards = JSON.parse(this.requestValue.cards || '{}'); } catch { rawCards = {}; }
+        } else {
+          rawCards = this.requestValue.cards ?? {};
+        }
+        const safeCards =
+          rawCards && typeof rawCards === 'object' && !Array.isArray(rawCards)
+            ? { ...(rawCards as Record<string, unknown>), werewolf_classic_werewolf: Number((rawCards as Record<string, unknown>).werewolf_classic_werewolf ?? 0) }
+            : { werewolf_classic_werewolf: 0 };
+        await this.db.prepare('UPDATE smltown_games SET cards = ? WHERE id = ?').bind(JSON.stringify(safeCards), this.gameId).run();
         await this.updateGame(null, 'cards');
         break;
       }
       case 'setPublicGameRule': {
-        const v = Number(this.requestValue.value);
+        if (!(await this.isAdmin())) break;
+        const v = Number(this.requestValue.value) ? 1 : 0;
         await this.db.prepare('UPDATE smltown_games SET public = ? WHERE id = ?').bind(v, this.gameId).run();
         await this.updateGame(null, 'public');
         await this.setFlash(v === 1 ? '_gamePublic' : '_gameNotPublic');
         break;
       }
       case 'setOpenVoting': {
-        const v = Number(this.requestValue.value);
+        if (!(await this.isAdmin())) break;
+        const v = Number(this.requestValue.value) ? 1 : 0;
         await this.db.prepare('UPDATE smltown_games SET openVoting = ? WHERE id = ?').bind(v, this.gameId).run();
         await this.updateGame(null, 'openVoting');
         await this.setFlash(v === 1 ? '_openVotingEnabled' : '_openVotingDisabled');
         break;
       }
       case 'setEndTurnRule': {
-        const v = Number(this.requestValue.value);
+        if (!(await this.isAdmin())) break;
+        const v = Number(this.requestValue.value) ? 1 : 0;
         await this.db.prepare('UPDATE smltown_games SET endTurn = ? WHERE id = ?').bind(v, this.gameId).run();
         await this.updateGame(null, 'endTurn');
         await this.setFlash(v === 1 ? '_adminEndTurnEnabled' : '_adminEndTurnDisabled');
         break;
       }
       case 'setDayTime': {
+        if (!(await this.isAdmin())) break;
         const raw = this.requestValue.time;
-        const dt = raw === 'NULL' || raw === null || raw === undefined || raw === '' ? null : Number.parseInt(String(raw), 10);
+        const parsedDt = raw === 'NULL' || raw === null || raw === undefined || raw === '' ? null : Number.parseInt(String(raw), 10);
+        const dt = parsedDt !== null && Number.isFinite(parsedDt) ? Math.min(300, Math.max(10, parsedDt)) : null;
         await this.db.prepare('UPDATE smltown_games SET dayTime = ? WHERE id = ?').bind(dt, this.gameId).run();
         await this.updateGame(null, 'dayTime');
         await this.setFlash('_updatedDayTime');
         break;
       }
       case 'setPassword': {
+        if (!(await this.isAdmin())) break;
         const pw = this.requestValue.password ? String(this.requestValue.password) : null;
         await this.db.prepare('UPDATE smltown_games SET password = ? WHERE id = ?').bind(pw, this.gameId).run();
         await this.updateGame(null, 'password');
@@ -883,8 +1042,19 @@ class D1GameSession {
       case 'selectPlayer':
       case 'unSelectPlayer': {
         if (!this.playId) break;
-        if (action === 'selectPlayer') await this.db.prepare('UPDATE smltown_plays SET sel = ?, message = NULL WHERE id = ?').bind(Number(this.requestValue.id), this.playId).run();
-        else await this.db.prepare("UPDATE smltown_plays SET sel = NULL, message = '' WHERE id = ?").bind(this.playId).run();
+        const gStatus = await this.getTurn();
+        if (gStatus !== 3) break;
+        const voter = await this.db.prepare('SELECT status, admin FROM smltown_plays WHERE id = ? AND gameId = ?').bind(this.playId, this.gameId).first<{ status: number; admin: number }>();
+        if (!voter || Number(voter.status) <= 0 || Number(voter.admin) === -1 || Number(voter.admin) === 9) break;
+        if (action === 'selectPlayer') {
+          const targetId = Number(this.requestValue.id);
+          if (!Number.isFinite(targetId)) break;
+          const target = await this.db.prepare('SELECT status, admin FROM smltown_plays WHERE id = ? AND gameId = ?').bind(targetId, this.gameId).first<{ status: number; admin: number }>();
+          if (!target || Number(target.status) <= 0 || Number(target.admin) === -1 || Number(target.admin) === 9) break;
+          await this.db.prepare('UPDATE smltown_plays SET sel = ?, message = NULL WHERE id = ? AND gameId = ?').bind(targetId, this.playId, this.gameId).run();
+        } else {
+          await this.db.prepare("UPDATE smltown_plays SET sel = NULL, message = '' WHERE id = ? AND gameId = ?").bind(this.playId, this.gameId).run();
+        }
         const now = Date.now() / 1000;
         const pending = (await this.db.prepare('SELECT openVoting FROM smltown_plays LEFT OUTER JOIN smltown_games ON smltown_plays.gameId = smltown_games.id WHERE smltown_plays.gameId = ? AND ((smltown_plays.status > 0 AND sel IS NULL AND smltown_plays.admin != -2) OR smltown_games.time > ?)').bind(this.gameId, now).all()).results ?? [];
         if (pending.length === 0) await this.townVotations();
@@ -1100,15 +1270,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const userId = url.searchParams.get('userId') || cookies.smltown_userId;
       if (!gid) return textResponse(";SMLTOWN.Load.showPage('gameList', '!isset id');", CORS_HEADERS);
       if (!userId) return textResponse(";SMLTOWN.Load.reloadGame();", CORS_HEADERS);
-      const pRow = await env.DB.prepare('SELECT reply FROM smltown_plays WHERE userId = ? AND gameId = ? LIMIT 1').bind(userId, gid).first<{ reply: string }>();
-      const uRow = await env.DB.prepare('SELECT reply FROM smltown_players WHERE id = ? LIMIT 1').bind(userId).first<{ reply: string }>();
-      const r1 = pRow?.reply ?? '';
-      const r2 = uRow?.reply ?? '';
-      if (!r1 && !r2) return textResponse('', CORS_HEADERS);
-      await env.DB.batch([
-        env.DB.prepare("UPDATE smltown_plays SET reply = '' WHERE userId = ? AND gameId = ?").bind(userId, gid),
-        env.DB.prepare("UPDATE smltown_players SET reply = '' WHERE id = ?").bind(userId),
+      const [pRes, uRes] = await env.DB.batch([
+        env.DB.prepare("UPDATE smltown_plays SET reply = '' WHERE userId = ? AND gameId = ? AND COALESCE(reply, '') != '' RETURNING reply").bind(userId, gid),
+        env.DB.prepare("UPDATE smltown_players SET reply = '' WHERE id = ? AND COALESCE(reply, '') != '' RETURNING reply").bind(userId),
       ]);
+      const r1 = (pRes.results?.[0] as { reply?: string } | undefined)?.reply ?? '';
+      const r2 = (uRes.results?.[0] as { reply?: string } | undefined)?.reply ?? '';
+      if (!r1 && !r2) return textResponse('', CORS_HEADERS);
       return textResponse(`${r1}|${r2}`, CORS_HEADERS);
     }
     let obj: Record<string, unknown> | null = null;

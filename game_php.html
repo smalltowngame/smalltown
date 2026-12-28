@@ -15,7 +15,7 @@
     //GET COOKIE:
     (function () {
         var value = "; " + document.cookie;
-        var parts = value.split("; " + name + "=");
+        var parts = value.split("; smalltownURL=");
         if (parts.length == 2) {
             smalltownURL = parts.pop().split(";").shift();
         }

@@ -7,9 +7,9 @@ SMLTOWN.Social = {
 
         //PERSONAL FRIENDS
         var players = [];
-        for (var i = 0; i < SMLTOWN.players.length; i++) {
-            var player = SMLTOWN.players[i];
-            if ("android" == player.type) {
+        for (var id in SMLTOWN.players) {
+            var player = SMLTOWN.players[id];
+            if (player && "android" == player.type) {
                 players.push(player.socialId);
             }
         }

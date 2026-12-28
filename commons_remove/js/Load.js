@@ -5,7 +5,7 @@ SMLTOWN.Load = {
         if (why) {
             console.log("show Page: " + url + " for " + why);
             if (url.indexOf("?") == -1) {
-                url + "?" + why;
+                url = url + "?" + why;
             }
         }
 

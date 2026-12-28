@@ -46,25 +46,106 @@ SMLTOWN.Games = {
         this.offset = length;
 
         var searchGameInUse = false;
-        var nameSearch = $("#smltown_nameGame input").val();
+        var nameSearch = ($("#smltown_nameGame input").val() || "").trim();
+        var renderedCount = 0;
         for (var i = 0; i < length; i++) {
             if (games[i].id) { //not id could be informative game name in use
                 this.addRow(games[i]);
+                renderedCount++;
             }
-            if (nameSearch == games[i].name) {
+            if (nameSearch && games[i].name && nameSearch.toLowerCase() == games[i].name.toLowerCase()) {
                 console.log("name in use");
                 searchGameInUse = true;
             }
-//            if (document.location.hostname == "localhost") {
-//                break; //dont let multiple local device games
-//            }
         }
 
-        if (!searchGameInUse && nameSearch && nameSearch.length) {
-            $("#smltown_newGame").removeClass("smltown_disable");
+        if (!searchGameInUse && nameSearch.length >= 3) {
+            $("#smltown_newGame").removeClass("smltown_disable").attr("aria-disabled", "false");
+            this.setNameHint(lang.roomHintAvailable || "", "is-ok");
+        } else if (searchGameInUse && nameSearch.length >= 3) {
+            $("#smltown_newGame").addClass("smltown_disable").attr("aria-disabled", "true");
+            this.setNameHint(lang.roomHintExists || "", "is-warn");
+        } else if (nameSearch.length > 0 && nameSearch.length < 3) {
+            $("#smltown_newGame").addClass("smltown_disable").attr("aria-disabled", "true");
+            this.setNameHint(lang.roomHintTooShort || "", "");
+        } else {
+            $("#smltown_newGame").addClass("smltown_disable").attr("aria-disabled", "true");
+            this.setNameHint(lang.roomNameHint || "", "");
+        }
+
+        if (renderedCount > 0) {
+            $("#smltown_emptyState").prop("hidden", true);
+            $("#smltown_searchEmpty").prop("hidden", true);
+        } else if (nameSearch.length >= 3) {
+            $("#smltown_emptyState").prop("hidden", true);
+            $("#smltown_searchEmpty").prop("hidden", false);
+        } else {
+            $("#smltown_emptyState").prop("hidden", false);
+            $("#smltown_searchEmpty").prop("hidden", true);
         }
 
         SMLTOWN.Events.touchScroll($("#smltown_gamesWrapper > div"), "top");
+    }
+    ,
+    setNameHint: function (text, stateClass) {
+        $("#smltown_nameHint")
+            .removeClass("is-ok is-warn")
+            .addClass(stateClass || "")
+            .text(text);
+    }
+    ,
+    applyLobbyTranslations: function () {
+        $("[data-i18n]").each(function () {
+            var key = $(this).attr("data-i18n");
+            if (lang && lang[key]) {
+                $(this).text(lang[key]);
+            }
+        });
+        $("#smltown_gameNameInput").attr("placeholder", "🔍 " + (lang.gameName || "game name"));
+        var statsText = (lang.areActive || "") + (SMLTOWN.config.activePlayers || 0) + (lang.playersIn || " / ") + (SMLTOWN.config.activeGames || 0) + (lang.games || "");
+        $("#smltown_statsText").text(statsText);
+        $(".smltown_langSwitch").attr("aria-label", lang.langSwitchLabel || "Language");
+        $(".smltown_langBtn").removeClass("is-active");
+        $(".smltown_langBtn[data-lang='" + SMLTOWN.lang + "']").addClass("is-active");
+        this.updateConnectionBadge();
+    }
+    ,
+    updateConnectionBadge: function () {
+        var badge = $("#smltown_connectionBadge");
+        if (!badge.length) {
+            return;
+        }
+        badge.removeClass("is-ws is-ajax");
+        if (SMLTOWN.Server.connectionMode === "websocket" || (SMLTOWN.config && SMLTOWN.config.websocket_server === 0 && SMLTOWN.Server.connectionMode === "ajax")) {
+            badge.prop("hidden", true).text("");
+        } else if (SMLTOWN.Server.connectionMode === "ajax") {
+            badge.prop("hidden", false).addClass("is-ajax").text(lang.connAjax || "AJAX");
+        } else {
+            badge.prop("hidden", false).text(lang.connConnecting || "...");
+        }
+    }
+    ,
+    switchLanguage: function (nextLang) {
+        if (nextLang !== "es" && nextLang !== "en") {
+            return;
+        }
+        if (nextLang === SMLTOWN.lang) {
+            return;
+        }
+        try {
+            localStorage.setItem("smltown_lang", nextLang);
+        } catch (e) {}
+        location.reload();
+    }
+    ,
+    quickCreate: function () {
+        var prefix = SMLTOWN.lang === "es" ? "Aldea" : "Village";
+        var suffix = String(Math.floor(100 + Math.random() * 900));
+        var name = prefix + "-" + suffix;
+        $("#smltown_nameGame input").val(name);
+        $("#smltown_newGame").removeClass("smltown_disable").attr("aria-disabled", "false");
+        this.setNameHint(lang.roomHintAvailable || "", "is-ok");
+        this.create();
     }
     ,
     addRow: function (game) {
@@ -95,9 +176,9 @@ SMLTOWN.Games = {
 
         content.append(title);
 
-        content.append("<span class='smltown_playersCount'><small>players: </small> " + game.players + "</span>");
+        content.append("<span class='smltown_playersCount'><small>" + (lang.playersLabel || "players") + ": </small> " + game.players + "</span>");
         if (game.admin) {
-            content.append("<span class='smltown_admin'><small>admin: </small> " + game.admin + "</span>");
+            content.append("<span class='smltown_admin'><small>" + (lang.adminLabel || "admin") + ": </small> " + game.admin + "</span>");
         }
 
         var playing = parseInt(game.playing);
@@ -108,10 +189,10 @@ SMLTOWN.Games = {
             div.addClass("smltown_playingMessage");
         } else if (playing) {
             var playingHere = SMLTOWN.Message.translate("playingHere");
-            gameInfo.html("<small>" + playingHere + "<small>");
+            gameInfo.html("<small>" + playingHere + "</small>");
             div.addClass("smltown_playing");
         } else if ("0" != game.status) {
-            gameInfo.html("<small>game started<small>");
+            gameInfo.html("<small>" + (lang.gameStartedLabel || "game started") + "</small>");
             div.addClass("smltown_playingStarted");
         }
         content.append(gameInfo);
@@ -175,16 +256,19 @@ SMLTOWN.Games = {
     ,
     create: function () {
         SMLTOWN.Local.stopRequests();
-        var name = $("#smltown_nameGame input").val();
+        var name = ($("#smltown_nameGame input").val() || "").trim();
         if (name.length < 3) {
             SMLTOWN.Message.flash("_nameMustLength");
+            this.setNameHint(lang.roomHintTooShort || "", "is-warn");
+            $("#smltown_gameNameInput").focus();
             return;
         }
         if ($("#smltown_newGame").hasClass("smltown_disable")) {
-            SMLTOWN.Message.flash(name + ", _gameNameExists");
+            this.setNameHint(lang.roomHintSearching || "", "");
+            this.getGamesInfo({ name: name.toLowerCase() });
             return;
         }
-        for (var i = 0; i < this.array; i++) {
+        for (var i = 0; i < this.array.length; i++) {
             if (name.toLowerCase() == this.array[i].name.toLowerCase()) {
                 SMLTOWN.Message.flash(name + ", _gameNameExists");
                 return;
@@ -217,30 +301,68 @@ SMLTOWN.Games = {
     ,
     gamelistEvents: function () {
         var $this = this;
-        //LIST EVENTS
-        //search utility
-        $("#smltown_nameGame input").off(".gameListEvent");
-        $("#smltown_nameGame input").on("keyup.gameListEvent", function (e) {
 
-            var input = $(this);
-            //SUBMIT
-            if (e.keyCode == '13') {
-                $this.create();
-                return false;
+        // Manual WebSocket retry on connection badge click
+        $("#smltown_connectionBadge").off(".gameListEvent").on("click.gameListEvent", function () {
+            if (SMLTOWN.Server.connectionMode !== "websocket") {
+                try { localStorage.removeItem("onlyAjax"); } catch (e) {}
+                SMLTOWN.Server.connectionMode = "";
+                $this.updateConnectionBadge();
+                SMLTOWN.Server.websocketConnection(function (done) {
+                    if (done) {
+                        SMLTOWN.Server.websocket = true;
+                        SMLTOWN.Server.connectionMode = "websocket";
+                    } else {
+                        SMLTOWN.Server.connectionMode = "ajax";
+                    }
+                    $this.updateConnectionBadge();
+                });
+            }
+        });
+
+        // Language switcher
+        $(".smltown_langBtn").off(".gameListEvent").on("click.gameListEvent", function () {
+            $this.switchLanguage($(this).attr("data-lang"));
+        });
+
+        // Quick create room button
+        $("#smltown_quickCreateBtn").off(".gameListEvent").on("click.gameListEvent", function () {
+            $this.quickCreate();
+        });
+
+        // Form submit (handles Enter + button click reliably)
+        $("#smltown_createGame").off(".gameListEvent").on("submit.gameListEvent", function (e) {
+            e.preventDefault();
+            clearTimeout($this.typing);
+            $this.create();
+            return false;
+        });
+
+        // Search input live feedback
+        $("#smltown_nameGame input").off(".gameListEvent");
+        $("#smltown_nameGame input").on("input.gameListEvent keyup.gameListEvent", function (e) {
+            if (e.type === "keyup" && e.keyCode == 13) {
+                return;
             }
 
-            //on change only fires when blur
-            var newNameLength = $("#smltown_nameGame input").val().length;
+            var input = $(this);
+            var val = input.val().trim();
+            var newNameLength = val.length;
             if ($this.oldSearchLength != newNameLength) {
-                $("#smltown_newGame").addClass("smltown_disable");
+                $("#smltown_newGame").addClass("smltown_disable").attr("aria-disabled", "true");
             }
             $this.oldSearchLength = newNameLength;
 
+            if (newNameLength === 0) {
+                $this.setNameHint(lang.roomNameHint || "", "");
+            } else if (newNameLength < 3) {
+                $this.setNameHint(lang.roomHintTooShort || "", "");
+            } else {
+                $this.setNameHint(lang.roomHintSearching || "", "");
+            }
+
             clearTimeout($this.typing);
             $this.typing = setTimeout(function () {
-
-                //SEARCH
-                var val = input.val();
                 if (val == $this.gameSearchValue) {
                     return;
                 }
@@ -248,25 +370,14 @@ SMLTOWN.Games = {
 
                 if (val.length > 2) {
                     $this.nameGameSearched = true;
-                    $this.getGamesInfo({name: val.toLowerCase()});
-
-                } else {
-                    if (!val.length) { //if remove search name reload again       
-                        if ($this.nameGameSearched) {
-                            $this.reloadList();
-                        }
-                        $this.nameGameSearched = false;
+                    $this.getGamesInfo({ name: val.toLowerCase() });
+                } else if (!val.length) {
+                    if ($this.nameGameSearched) {
+                        $this.reloadList();
                     }
+                    $this.nameGameSearched = false;
                 }
-
-            }, 650);
-        });
-
-        //CREATE GAME
-        $("#smltown_newGame").off(".gameListEvent");
-        $("#smltown_newGame").on("tap.gameListEvent", function () {
-            clearTimeout($this.typing);
-            $this.create();
+            }, 450);
         });
     }
     ,
@@ -320,7 +431,7 @@ SMLTOWN.Games = {
         SMLTOWN.UI.swipeDiv(content, function () {
             div.removeClass("smltown_fixedGame");
             //reset all the rest
-            $(".smltown_game smltown_content").css("transform", "translateX(0)");
+            $(".smltown_game .smltown_content").css("transform", "translateX(0)");
             
             _this.swipeGameStart();
 
@@ -352,7 +463,7 @@ SMLTOWN.Games = {
                 //return div to original position
                 setTimeout(function () {
                     newDiv.addClass("smltown_fixedGame");
-                    this.movedGame[0] = false;
+                    _this.movedGame[0] = false;
                 }, 1000);
 
                 //reset class

@@ -84,10 +84,20 @@ export async function ensureTables(): Promise<void> {
       players int(11),
       ISO varchar(255),
       lastConnection timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      createdAt timestamp NULL DEFAULT CURRENT_TIMESTAMP,
       public int(1) DEFAULT ${publicDefault},
       PRIMARY KEY (id)
     )
   `);
+
+  // Safe migration for existing MySQL installations without createdAt
+  try {
+    await getPool().query('ALTER TABLE smltown_games ADD COLUMN createdAt timestamp NULL DEFAULT NULL');
+  } catch (err: any) {
+    if (err?.code !== 'ER_DUP_FIELDNAME') {
+      throw err;
+    }
+  }
 
   await getPool().query(`
     CREATE TABLE IF NOT EXISTS smltown_players (
